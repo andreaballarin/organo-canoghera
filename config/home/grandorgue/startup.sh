@@ -5,8 +5,11 @@
 
 ORGANO=/home/grandorgue/velesovo4.organ
 LOGDIR=/home/grandorgue/.log/organo
+SPLASH=/home/grandorgue/organo/splash.py
 ATTESA_AVVISO=120     # secondi di attesa del master prima di mostrare i suggerimenti
 MAX_RIAVVII=5         # riavvii automatici di GrandOrgue dopo un crash
+# Solo per le prove: ORGANO_JACKD="jackd -R -d dummy -r 48000 -p 256 -C 0 -P 4" startup.sh
+JACKD_CMD=${ORGANO_JACKD:-jackd -R -S -d netone}
 
 mkdir -p "$LOGDIR"
 
@@ -28,6 +31,34 @@ for f in startup jackd; do
 done
 exec >>"$LOGDIR/startup.log" 2>&1
 
+# Stato dell'avvio letto dallo splash: in RAM, non sulla chiavetta
+STATODIR=${XDG_RUNTIME_DIR:-/tmp}/organo
+STATO=$STATODIR/stato
+mkdir -p "$STATODIR"
+
+# Scrive lo stato in modo atomico. "da" e "inizio" sono secondi dall'accensione
+# (/proc/uptime), che non saltano quando l'orologio di sistema si corregge.
+stato() {
+    {
+        for kv in "$@"; do echo "$kv"; done
+        echo "organo=$ORGANO"
+        echo "startup=$$"
+        echo "da=$(cut -d' ' -f1 /proc/uptime)"
+    } > "$STATO.tmp" && mv -f "$STATO.tmp" "$STATO"
+}
+
+# Splash a schermo intero; fallisce se non riesce a partire (allora si usa zenity)
+avvia_splash() {
+    # ^ : solo processi che SONO lo splash, non comandi che ne contengono il nome
+    pgrep -u "$(id -u)" -f "^python3 $SPLASH" >/dev/null && return 0
+    nice -n 15 python3 "$SPLASH" >>"$LOGDIR/splash.log" 2>&1 9>&- &
+    sleep 2
+    kill -0 $! 2>/dev/null
+}
+
+stato fase=avvio
+if avvia_splash; then SPLASH_OK=1; else SPLASH_OK=0; log "splash non disponibile, uso zenity"; fi
+
 # Nessun client deve avviare da solo un altro server JACK
 export JACK_NO_START_SERVER=1
 
@@ -35,9 +66,9 @@ export JACK_NO_START_SERVER=1
 xset s off -dpms
 
 avvia_jackd() {
-    log "avvio jackd netone"
+    log "avvio $JACKD_CMD"
     # 9>&- : jackd non deve ereditare il lock, altrimenti resta preso per sempre
-    jackd -R -S -d netone >>"$LOGDIR/jackd.log" 2>&1 9>&- &
+    $JACKD_CMD >>"$LOGDIR/jackd.log" 2>&1 9>&- &
     # jackd impiega qualche secondo a rispondere
     i=0
     while [ "$(jack_wait -c 2>/dev/null)" != "running" ] && [ $i -lt 15 ]; do
@@ -54,6 +85,7 @@ attendi_master() {
     # Se la finestra di zenity viene chiusa, l'attesa deve continuare comunque
     trap '' PIPE
     n=0
+    stato fase=attesa_master "inizio=$(cut -d' ' -f1 /proc/uptime)"
     echo "# In attesa del collegamento con il PC master…"
     while ! jack_lsp 2>/dev/null | grep -q '^system:playback'; do
         if ! pgrep -u "$(id -u)" -x jackd >/dev/null; then
@@ -68,10 +100,15 @@ attendi_master() {
         n=$((n + 1))
     done
     log "master collegato dopo ${n}s"
+    stato fase=master_collegato
     echo "100"
 }
-attendi_master | zenity --progress --pulsate --auto-close --no-cancel --width=420 \
-    --title="Organo" --text="Avvio dell'organo…"
+if [ $SPLASH_OK = 1 ]; then
+    attendi_master >/dev/null
+else
+    attendi_master | zenity --progress --pulsate --auto-close --no-cancel --width=420 \
+        --title="Organo" --text="Avvio dell'organo…"
+fi
 
 # --- Cuffie e collegamenti ---------------------------------------------------
 # Le cuffie vanno nella presa verde sul retro: la scheda ne rileva l'inserimento
@@ -137,13 +174,19 @@ SORVEGLIANZA=$!
 riavvii=0
 while :; do
     log "avvio GrandOrgue $ORGANO"
+    stato fase=organo "riavvii=$riavvii"
+    [ $riavvii -gt 0 ] && avvia_splash
     GrandOrgue "$ORGANO"
     rc=$?
     log "GrandOrgue terminato con codice $rc"
-    [ $rc -eq 0 ] && break
+    if [ $rc -eq 0 ]; then
+        stato fase=chiuso
+        break
+    fi
     riavvii=$((riavvii + 1))
     if [ $riavvii -gt $MAX_RIAVVII ]; then
-        zenity --error --no-wrap --title="Organo" \
+        stato fase=errore_organo
+        avvia_splash || zenity --error --no-wrap --title="Organo" \
             --text="GrandOrgue si è chiuso più volte per un errore.\nSpegnere e riaccendere il PC dell'organo."
         break
     fi
