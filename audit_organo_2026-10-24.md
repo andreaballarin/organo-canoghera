@@ -254,3 +254,87 @@ Nessun traffico verso internet. `apt list` usa solo la cache locale e nessun pin
 
 In un comando di verifica dei WAV ho lasciato per errore una redirezione `> /tmp/.x_none`. Ha **creato un file** sul PC organo:
 `/tmp/.x_none`, 136 685 byte, 2965 righe, proprietario `grandorgue`, ore 13:04. Contiene solo l'elenco dei percorsi WAV di velesovo4, senza dati sensibili. **Non l'ho cancellato**, per non fare un'altra modifica. Si può rimuovere con `rm /tmp/.x_none`; in ogni caso `/tmp` viene svuotata al prossimo riavvio.
+
+*(Aggiornamento: il file è stato cancellato dai riavvii delle 13:37–13:44.)*
+
+---
+
+## 8. Come funziona il collegamento con il PC master
+
+Legenda: **[V]** verificato sul PC organo (con il comando indicato) · **[D]** dedotto, non verificato · **[M]** da verificare sul master, a cui l'audit non ha avuto accesso.
+
+### 8.1 Schema
+
+```
+      PC MASTER (IP ?)                                   PC ORGANO "studio" (in chiesa 10.0.0.101)
+ ┌────────────────────────────┐   UDP, rete locale  ┌──────────────────────────────────────────┐
+ │ JACK + jack_netsource [D]  │ ── pacchetti di ──▶ │ jackd -R -S -d netone        [V]         │
+ │ (manda i pacchetti a       │    sincronia +      │   in ascolto su UDP 3000     [V]         │
+ │  10.0.0.101:3000)          │    audio/MIDI       │   autoconf: prende rate, periodo e       │
+ │                            │ ◀── audio di ────── │   canali dal master          [V]         │
+ │ scheda audio → amplific.[D]│    GrandOrgue       │                                          │
+ └────────────────────────────┘                     │ GrandOrgue → "Jack: system", 4 canali[V] │
+                                                    │ tastiere MIDI → ALSA, USB locale     [D] │
+                                                    └──────────────────────────────────────────┘
+```
+
+### 8.2 Ruoli
+
+- **Il PC organo è lo slave.** Esegue `jackd -R -S -d netone` (`startup.sh`, `ps`) [V]. Non ha l'IP del master in nessun file: `grep` di indirizzi 192.168.x in `~/.config`, `startup.sh` e `GrandOrgueConfig` non ha trovato nulla, e il driver netone non ha un parametro per l'host remoto (`jackd -d netone -h`) [V]. Quindi **aspetta passivamente** che il master gli scriva.
+- **È il master a iniziare il collegamento**, e lo fa verso un IP e una porta fissi: per questo l'IP del PC organo deve essere statico [D]. Con JACK lo si fa di solito con `jack_netsource -H <IP slave>` (protocollo "netjack1", lo stesso di netone) [D]. Cosa gira davvero sul master e con quali parametri [M].
+- **Il master dà il tempo.** Il driver netone non usa l'orologio della scheda audio del PC organo: ogni ciclo audio parte all'arrivo di un pacchetto del master [D, dal funzionamento di netjack1]. Senza master, JACK sul PC organo è acceso (`jack_wait -c` → `running`) ma fermo, e **non ha nessuna porta** (`jack_lsp` vuoto) [V].
+
+### 8.3 Parametri
+
+| Parametro | Default di netone sul PC organo [V: `jackd -d netone -h`] | Valore in uso |
+|---|---|---|
+| Porta di ascolto | 3000 UDP | 3000 [V: `ss -uanp`] |
+| Autoconf | `true`: i parametri arrivano dal master | attivo (lo script non passa opzioni) [V] |
+| Frequenza di campionamento | 48000 | la decide il master [M]; GrandOrgue è impostato a 48000 [V] |
+| Periodo | 1024 campioni | la decide il master [M]; senza master `jack_bufsize` → 1024 [V] |
+| Latenza di rete | 5 periodi | [M] |
+| Canali audio in/out | 2 / 2 | [M]; **GrandOrgue ne usa 4** (`Device001ChannelCount=4`) [V] |
+| Canali MIDI in/out | 1 / 1 | [M] |
+| Formato dei campioni | float (`-b 0`), nessuna riduzione (`-f 1`) | [M] |
+| Ridondanza | ogni pacchetto spedito 1 volta | [M] |
+
+**Latenza stimata** con i valori predefiniti [D]: 5 periodi × 1024 campioni / 48 kHz ≈ **107 ms** solo per la rete, più il buffer di GrandOrgue e della scheda audio del master. Se il master usa questi valori, l'organista sente il suono con un ritardo evidente. Va misurata [M].
+
+### 8.4 Cosa passa sulla rete
+
+- **Audio: da GrandOrgue verso il master.** GrandOrgue suona su `Jack: system`, 4 canali (`[AudioDevices]` in `GrandOrgueConfig`) [V]. Con netone le porte `system:playback_*` del PC organo sono la rete: il suono viaggia verso il master, che lo manda alla sua scheda audio [D]. Il PC organo ha solo l'audio integrato e l'HDMI (`/proc/asound/cards`) [V]. Se il master apre solo 2 canali, i gruppi CH3 e CH4 non arrivano [D] [M].
+- **MIDI: probabilmente non passa dalla rete** [D]. In `GrandOrgueConfig` gli ingressi MIDI sono tutti dispositivi ALSA locali (`masterkey 61 …`, `USB MIDI Interface …`) più `jack_mixer`. Non c'è nessuna porta MIDI `system:` di JACK [V]. Questo fa pensare che le tastiere siano collegate via USB **al PC organo**. Oggi però non ce n'era nessuna collegata (`aconnect -l`, `lsusb`) [V].
+
+### 8.5 Sequenza di avvio (con lo `startup.sh` del 2026-10-24)
+
+1. Il PC organo si accende → autologin → `~/.config/autostart/organo.desktop` → `startup.sh` [V].
+2. Parte `jackd` netone, in ascolto su UDP 3000. Compare la finestra "In attesa del collegamento con il PC master…" [V].
+3. Il master manda i pacchetti a 10.0.0.101:3000 [D]. Con autoconf, il PC organo crea le porte `system:` con i parametri del master [D].
+4. Quando esiste `system:playback_*`, lo script chiude la finestra e lancia GrandOrgue [V, logica dello script; **non ancora provato con il master**].
+5. L'ordine di accensione non dovrebbe contare: lo slave aspetta per tutto il tempo necessario [D].
+
+### 8.6 Cosa può andare storto
+
+| Guasto | Effetto | Cosa vede l'organista |
+|---|---|---|
+| Master spento, o JACK/netsource non avviato sul master | Il PC organo aspetta all'infinito | Finestra di attesa; dopo 2 minuti i suggerimenti |
+| IP del PC organo diverso da quello impostato sul master (es. oggi 192.168.4.81 al posto di 10.0.0.101) | Il master manda i pacchetti all'indirizzo sbagliato | Come sopra |
+| Cavo, switch o rete Wi-Fi tra i due PC | UDP non ritrasmette: perdita di pacchetti = click o buchi nel suono [D] | Suono che si interrompe |
+| Il master si spegne o si riavvia durante la messa | Il PC organo resta senza orologio: JACK e GrandOrgue si fermano [D]. Se riprendano da soli quando il master torna **non è verificato** | Silenzio |
+| Parametri diversi tra master e slave (rate, canali) | Con autoconf dovrebbero allinearsi [D]; canali in meno = gruppi audio muti [D] | Registri o divisioni che non suonano |
+| Firewall sul PC organo | Lo stato di `ufw`/`iptables` non è verificato (servono i permessi di root) | Come "master spento" |
+
+### 8.7 Indizi raccolti (non conclusivi)
+
+- I syslog vecchi (`/var/log/syslog.2–4.gz`) contengono `address record for 10.0.0.101`. Questo conferma che in passato il PC organo usava 10.0.0.101 [V].
+- Nelle righe di `~/.bash_history` che contengono "jack/netone/10.0.0." compaiono `ping 10.0.0.100`, `ping 10.0.0.22`, `ping 10.0.0.33` e `wget http://10.0.0.33:8000/ssh.deb` [V]. Il master potrebbe essere uno di questi indirizzi, ma non è dimostrato.
+
+### 8.8 Da completare con informazioni sul master [M]
+
+1. IP del master e se è statico.
+2. Quale comando o programma avvia il collegamento (`jack_netsource …` con quali opzioni, oppure QjackCtl, oppure uno script) e se parte da solo all'accensione.
+3. Scheda audio del master e come è collegata all'amplificazione.
+4. Canali audio aperti verso il PC organo (2 o 4) e latenza impostata (`-l` / num-periods).
+5. Dove sono collegate fisicamente le tastiere MIDI.
+6. Collegamento tra i due PC: cavo diretto, switch o Wi-Fi.
+7. Cosa succede se si riavvia il master a organo acceso (prova da fare).
