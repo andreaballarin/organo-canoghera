@@ -7,6 +7,20 @@
 
 ---
 
+## 0. Stato degli interventi (aggiornato 2026-10-24, 13:45)
+
+| Problema | Stato |
+|---|---|
+| C1 avvio senza feedback, C2 istanze multiple, P5 icona di avvio | **Risolto.** Nuovo `startup.sh`: lock, log in `~/.log/organo/`, finestra di attesa del master, attesa delle porte `system:playback`, riavvio di GrandOrgue dopo un crash. Avvio da `~/.config/autostart/organo.desktop`; icona "Avvia organo". Provato con 3 riavvii, **senza master**: la partenza di GrandOrgue con il master collegato è ancora da provare. |
+| Difetto scoperto durante i lavori | Il vecchio script considerava "master collegato" qualsiasi porta JACK. Alle 13:06 l'apertura di `jack_mixer` ha fatto partire due GrandOrgue senza master. |
+| C5 memoria | **Mitigato:** `MemoryLimit` portato a 5000 MB. |
+| C6 schermo | **Risolto:** oscuramento e DPMS disattivati (xfconf + `xset` nello script), light-locker disattivato in autostart. |
+| P1 aggiornamenti a metà | **Mitigato:** `20auto-upgrades` a "0". L'aggiornamento del sistema resta da pianificare. |
+| C3 IP | Vedi la correzione in C3 (in chiesa è statico, 10.0.0.101). |
+| C4 chiavetta USB, P4 CMOS, P6 sicurezza, P2/P3 | Da fare. Backup dei campioni fatto (zip su D:); immagine completa della chiavetta ancora da fare. |
+
+Backup dei file originali sul PC organo: `~/.backup-modifiche-2026-10-24/`.
+
 ## 1. Riepilogo
 
 1. **Cosa funziona:** il PC si avvia con autologin, `startup.sh` parte da solo e lancia `jackd` col driver netone (48 kHz, buffer 1024, in ascolto su UDP 3000). Il sample set `velesovo4.organ` è integro: 2965 WAV su 2965 presenti.
@@ -50,6 +64,9 @@
 - **Azione immediata consigliata (non eseguita):** terminare il PID 11820 e chiudere la sessione pts/0 prima della prossima messa.
 
 ### C3 — L'IP 192.168.4.81 è DHCP, non statico
+
+> **Correzione (2026-10-24):** l'audit è stato fatto con il PC a casa, non in chiesa. In chiesa l'IP è statico, **10.0.0.101**; il profilo è stato messo su DHCP solo per il trasporto. **Promemoria:** prima di riportare il PC in chiesa, rimettere "Wired connection 1" su statico 10.0.0.101. Il resto di questa sezione descrive la situazione trovata a casa.
+
 - **Prova:** `ip addr` → `inet 192.168.4.81/24 ... scope global dynamic enp2s0 valid_lft 85938sec`.
 - `nmcli ... con show "Wired connection 1"` → `ipv4.method: auto`, `ipv4.addresses:` (vuoto).
 - `/etc/network/interfaces` contiene solo `lo`; non esiste `/etc/netplan`.

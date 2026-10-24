@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Avvia organo
+Comment=Avvia JACK e GrandOrgue (se l'organo è già acceso non fa nulla)
+Exec=/home/grandorgue/startup.sh
+Icon=GrandOrgue
+Terminal=false

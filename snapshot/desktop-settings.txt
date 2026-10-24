@@ -1,9 +1,9 @@
 ### xfce4-power-manager
-/xfce4-power-manager/blank-on-ac                    15
+/xfce4-power-manager/blank-on-ac                    0
 /xfce4-power-manager/blank-on-battery               10
-/xfce4-power-manager/dpms-enabled                   true
-/xfce4-power-manager/dpms-on-ac-off                 60
-/xfce4-power-manager/dpms-on-ac-sleep               20
+/xfce4-power-manager/dpms-enabled                   false
+/xfce4-power-manager/dpms-on-ac-off                 0
+/xfce4-power-manager/dpms-on-ac-sleep               0
 /xfce4-power-manager/dpms-on-battery-off            30
 /xfce4-power-manager/dpms-on-battery-sleep          15
 /xfce4-power-manager/lock-screen-suspend-hibernate  true
@@ -102,9 +102,9 @@ apps.light-locker idle-hint false
 apps.light-locker lock-on-lid false
 ### xset q
 Keyboard Control:
-  auto repeat:  on    key click percent:  0    LED mask:  00000002
+  auto repeat:  on    key click percent:  0    LED mask:  00000000
   XKB indicators:
-    00: Caps Lock:   off    01: Num Lock:    on     02: Scroll Lock: off
+    00: Caps Lock:   off    01: Num Lock:    off    02: Scroll Lock: off
     03: Compose:     off    04: Kana:        off    05: Sleep:       off
     06: Suspend:     off    07: Mute:        off    08: Misc:        off
     09: Mail:        off    10: Charging:    off    11: Shift Lock:  off
@@ -119,12 +119,11 @@ Pointer Control:
   acceleration:  2/1    threshold:  4
 Screen Saver:
   prefer blanking:  yes    allow exposures:  yes
-  timeout:  900    cycle:  0
+  timeout:  0    cycle:  0
 Colors:
   default colormap:  0x20    BlackPixel:  0x0    WhitePixel:  0xffffff
 Font Path:
   /usr/share/fonts/X11/misc,/usr/share/fonts/X11/Type1,built-ins
 DPMS (Energy Star):
-  Standby: 1200    Suspend: 0    Off: 3600
-  DPMS is Enabled
-  Monitor is On
+  Standby: 600    Suspend: 600    Off: 600
+  DPMS is Disabled

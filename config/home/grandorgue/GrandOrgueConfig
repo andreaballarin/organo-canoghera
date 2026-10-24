@@ -62,7 +62,7 @@ MIDIPlayerPath=/home/grandorgue/GrandOrgue/MIDI recordings
 MIDIRecorderPath=/home/grandorgue/GrandOrgue/MIDI recordings
 ManageCache=Y
 ManagePolyphony=Y
-MemoryLimit=7215.000000
+MemoryLimit=5000.000000
 OrganCount=3
 OrganPackagePath=/home/grandorgue/GrandOrgue/Organ packages
 OrganPath=/home/grandorgue/GrandOrgue/Organs
@@ -166,7 +166,7 @@ OrganBuilder=GrandOrgue contributors
 RecordingDetail=Recordings by Lars Palo
 [Organ002]
 ChurchName=
-LastUse=1792840088
+LastUse=1792841444
 MIDIChannel001=3
 MIDIDevice001=
 MIDIEventType001=Note

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Organo
+Comment=Avvia JACK e GrandOrgue all'accesso
+Exec=/home/grandorgue/startup.sh
+Terminal=false
+X-GNOME-Autostart-enabled=true
