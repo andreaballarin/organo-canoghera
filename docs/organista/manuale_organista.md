@@ -41,7 +41,7 @@ La schermata mostra tre passi. Ognuno ha un simbolo:
 | Simbolo | Significato |
 |---|---|
 | **✓** verde | fatto |
-| **●** blu | in corso |
+| cerchio blu che gira | in corso |
 | **○** grigio | non ancora iniziato |
 
 I tre passi sono:
