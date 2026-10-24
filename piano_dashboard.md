@@ -208,7 +208,7 @@ Da decidere: **nome e telefono del tecnico** da mostrare, e come l'organista reg
 
 | Fase | Contenuto | Fatto quando |
 |---|---|---|
-| **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | **§5 riuscita** (24/10). Prova caratteri: `dashboard/prototipi/prova_caratteri.py` mostrata sul monitor, in attesa di giudizio. Budget: da misurare |
+| **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | **§5 riuscita** (24/10); **schermata approvata** (24/10); budget di CPU da misurare con il master vero |
 | **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
 | **2. Registri e MIDI** | pannello dei registri accesi con **nomi leggibili** (tabella `nomi_registri.tsv`: nome in GrandOrgue → nome mostrato, da far confermare all'organista), casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
 | **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro sempre visibile con riduzione automatica | livelli coerenti con l'ascolto; xrun invariati con lo spettro attivo |
