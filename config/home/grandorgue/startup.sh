@@ -139,6 +139,7 @@ sorveglianza() {
         pgrep -u "$(id -u)" -x alsa_out >/dev/null || avvia_alsa_out
         if cuffie_inserite; then nuovo=inserite; else nuovo=staccate; fi
         if [ "$nuovo" != "$stato" ]; then
+            precedente=$stato
             stato=$nuovo
             log "cuffie $stato"
             [ -n "$avviso" ] && kill $avviso 2>/dev/null
@@ -147,7 +148,7 @@ sorveglianza() {
                 zenity --warning --no-wrap --title="Organo" \
                     --text="CUFFIE INSERITE\n\nL'impianto della chiesa è in muto.\nStaccare le cuffie per riattivarlo." 9>&- &
                 avviso=$!
-            else
+            elif [ -n "$precedente" ]; then      # all'avvio, senza cuffie, niente avviso
                 notify-send "Organo" "Cuffie staccate: impianto della chiesa attivo" 9>&-
             fi
         fi
