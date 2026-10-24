@@ -1,6 +1,6 @@
 # Piano — Console di controllo per l'organista
 
-Stato: **bozza con le prime decisioni prese** (2026-10-24, vedi §10). Niente è ancora realizzato.
+Stato: **piano approvato, decisioni prese** (2026-10-24, vedi §10). Niente è ancora realizzato.
 
 ## 1. Obiettivo
 
@@ -107,7 +107,7 @@ Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console*
 **Un solo monitor, dashboard a schermo intero.** L'organista non usa mai la finestra di GrandOrgue: GrandOrgue resta in esecuzione dietro la dashboard. In fase 1 si valuta se ridurlo a icona.
 
 Conseguenze da gestire:
-- **Registri senza comando MIDI:** i 14 registri, le 2 unioni e i 2 tremoli che si comandano solo dallo schermo (audit registri §6.2) **non sono raggiungibili durante la messa**, se non dentro le combinazioni. Va accettato, oppure si assegnano loro comandi MIDI se la console ha pulsanti liberi.
+- **Registri senza comando MIDI:** i 14 registri, le 2 unioni e i 2 tremoli che si comandano solo dallo schermo (audit registri §6.2) **non sono raggiungibili durante la messa**, se non dentro le combinazioni. **Accettato:** l'organista non li usa. La dashboard li mostra solo quando sono accesi (per esempio da una combinazione).
 - **Finestre di GrandOrgue nascoste:** gli errori di GrandOrgue (per esempio "wants a different samples per buffer", visto il 24/10) e le impostazioni audio comparirebbero dietro la dashboard. La dashboard deve **rilevare le finestre di GrandOrgue diverse da quella principale** (`xwininfo`/`wmctrl`) e mostrarle come allarme critico, con il testo se si riesce a leggerlo.
 - **Altre finestre di sistema** (aggiornamenti, zenity di `startup.sh`): il notificatore degli aggiornamenti va disattivato; gli avvisi di `startup.sh` passano nella dashboard.
 - **Niente mouse:** la dashboard è **solo da leggere**, senza elementi cliccabili.
@@ -172,9 +172,9 @@ Conseguenze da gestire:
 |---|---|---|
 | **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | prova §5 riuscita o ripiego scelto |
 | **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
-| **2. Registri e MIDI** | pannello dei registri accesi con nomi leggibili, casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
+| **2. Registri e MIDI** | pannello dei registri accesi con **nomi leggibili** (tabella `nomi_registri.tsv`: nome in GrandOrgue → nome mostrato, da far confermare all'organista), casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
 | **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro sempre visibile con riduzione automatica | livelli coerenti con l'ascolto; xrun invariati con lo spettro attivo |
-| **4. Strumenti per l'organista** | **prova prima della messa** (premi un tasto per manuale, la pedaliera, le casse espressive: spunta verde), avviata da sola all'avvio o da un pistone, perché non c'è mouse; riepilogo dopo la messa (xrun, allarmi, durata) | prova eseguibile dall'organista senza aiuto |
+| **4. Strumenti per l'organista** | **test automatico all'avvio**, senza intervento: (a) controlli di sistema con una spunta ciascuno: master, JACK e buffer, organo caricato, dispositivi MIDI presenti, cuffie, temperatura, xrun nei primi minuti; (b) **controlli passivi**: la prima volta che arriva una nota da ogni manuale, dalla pedaliera e da ogni cassa espressiva, la sua spunta diventa verde. Il pannello del test resta visibile finché tutto è verde, poi si riduce a una riga "Test superato". Riepilogo dopo la messa (xrun, allarmi, durata). | dopo l'accensione e le prime note, l'organista vede "Test superato" senza aver fatto nulla di speciale; ogni guasto simulato (master spento, tastiera scollegata, cuffie inserite) produce la sua spunta rossa |
 | 5. Migrazione | passaggio al nuovo sistema (Xubuntu 24.04, GrandOrgue 3.x) | stesso comportamento sul nuovo sistema |
 
 ## 9. Fuori dal perimetro (per ora)
@@ -191,12 +191,12 @@ Prese il 2026-10-24:
 2. **Spettro sempre visibile durante la messa** (§6.2, §7).
 3. **Caratteri grandi:** l'organista è abbastanza vicino, ma il testo resta grande (§6.1).
 
-Ancora da prendere:
+4. **Registri senza comando MIDI:** si accetta che non siano raggiungibili; l'organista non li usa (§6.1).
+5. **Nomi dei registri leggibili** sulla dashboard ("Rohrflöte 8'", non "Rohrfloet8"), da una tabella di corrispondenza (fase 2). Rinominare anche nel file `.organ` resta una decisione separata (audit registri §6.4).
+6. **Test automatico all'avvio** (fase 4): controlli di sistema automatici più controlli passivi alle prime note.
+7. **Un solo utente: l'organista.** Testi brevi e diretti, senza spiegazioni per utenti occasionali; i dettagli tecnici vanno nel manuale.
 
-4. **Registri senza comando MIDI** (14 registri, 2 unioni, 2 tremoli): si accetta che durante la messa siano raggiungibili solo con le combinazioni, o si assegnano comandi MIDI?
-5. **Nomi dei registri sulla dashboard:** leggibili ("Rohrflöte 8'") o come in GrandOrgue ("Rohrfloet8")? Vale anche per il file `.organ` (audit registri §6.4).
-6. **Prova prima della messa:** parte da sola all'avvio o da un pistone?
-7. **Chi lo usa:** solo un organista o più persone (sostituti)? Cambia quanto deve essere autoesplicativa.
+Nessuna decisione aperta per iniziare.
 
 ## 11. Rischi
 
