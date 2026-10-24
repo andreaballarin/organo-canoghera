@@ -93,12 +93,17 @@ GrandOrgue 0.3.1 **non ha un'interfaccia per altri programmi** (nessuna API, OSC
 2. Per ogni registro, unione e tremolo si aggiunge un **evento di invio** (`MIDISendEvents` nel `.cmb`): per esempio nota N sul canale 16 quando si accende, rilascio quando si spegne. I 58 registri e il resto si generano con uno script dal `.cmb`, non a mano.
 3. La dashboard ascolta quella porta e sa sempre cosa è acceso, comunque sia stato acceso: placchetta, mouse o combinazione.
 
-Da verificare in una prova:
-- che GrandOrgue 0.3.1 invii davvero gli eventi per ogni tipo di elemento;
-- che all'avvio invii lo stato iniziale;
-- che il `.cmb` modificato venga accettato.
+**Verificato il 2026-10-24 (fase 0)** con un'istanza separata (`--instance=fase0`, impostazioni in `~/GrandOrgueData-fase0`, JACK `dummy`) e il `.cmb` generato da `strumenti/aggiungi-invio-midi.awk`:
 
-Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console** (placchette + memorie dei pistoni). È meno preciso: non vede i cambi fatti col mouse.
+- Il `.cmb` modificato è accettato: nessun errore, 71 elementi con invio.
+- **All'avvio GrandOrgue invia lo stato completo:** 69 "note off" (registri, unioni, tremoli) e la posizione delle 2 casse espressive (CC1 = 125, CC2 = 126).
+- **Placchetta** Principal8 (canale 4, nota 77) inserita e tolta: GrandOrgue conferma sul canale 16, nota 18 (registro 18) on/off.
+- **Pistone** canale 11, nota 53 (`SetterL0`): GrandOrgue conferma l'accensione dei registri 9, 20, 25 e 49, cioè esattamente la memoria 1.
+- Nei messaggi i canali sono numerati da 0 (`aseqdump` mostra il canale 16 come "15").
+
+Il ripiego (ricostruire lo stato dai comandi della console) **non serve**.
+
+Da fare per l'uso reale: aggiungere gli invii al `.cmb` vero di velesovo4 (dopo un backup) e attivare `Midi Through` in `[MIDIOut]` di `GrandOrgueConfig`. `Midi Through` è anche un ingresso di GrandOrgue, ma i messaggi sul canale 16 non comandano nulla, quindi non si creano cicli.
 
 ## 6. Schermata
 
@@ -170,7 +175,7 @@ Conseguenze da gestire:
 
 | Fase | Contenuto | Fatto quando |
 |---|---|---|
-| **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | prova §5 riuscita o ripiego scelto |
+| **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | **§5 riuscita** (24/10). Prova caratteri: `dashboard/prototipi/prova_caratteri.py` mostrata sul monitor, in attesa di giudizio. Budget: da misurare |
 | **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
 | **2. Registri e MIDI** | pannello dei registri accesi con **nomi leggibili** (tabella `nomi_registri.tsv`: nome in GrandOrgue → nome mostrato, da far confermare all'organista), casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
 | **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro sempre visibile con riduzione automatica | livelli coerenti con l'ascolto; xrun invariati con lo spettro attivo |

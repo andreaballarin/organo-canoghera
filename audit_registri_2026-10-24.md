@@ -83,7 +83,7 @@ GrandOrgue accetta questi comandi da **qualsiasi dispositivo MIDI** (campo dispo
 | Placchette registri, unioni, tremoli | **4** e **6** | una nota per comando (note 39–99, elenco completo nell'allegato A) |
 | Cassa espressiva Swell | 4 | CC1 |
 | Cassa espressiva Choir | 1 | CC2 |
-| Pistoni combinazioni | **11** | nota 52 = annulla tutto (`SetterGC`); note 53–56 = pulsanti `SetterL0`–`L3`, cioè le prime 4 posizioni del banco corrente: **con il banco iniziale sono le memorie 1–4** (dedotto, da verificare alla console) |
+| Pistoni combinazioni | **11** | nota 52 = annulla tutto (`SetterGC`); note 53–56 = pulsanti `SetterL0`–`L3`, cioè le prime 4 posizioni del banco corrente: **con il banco iniziale sono le memorie 1–4**. Verificato il 24/10 per la nota 53: richiama la memoria 1 (prova di fase 0 della dashboard) |
 
 Nella configurazione globale di GrandOrgue (`GrandOrgueConfig`, sezioni `[Setter004]`, `[Setter007]`–`[Setter010]`) c'è inoltre una **seconda mappatura dei pistoni**, del 2016: canale 1, note 52–56, solo dal dispositivo `USB MIDI Interface 20:0`. Se quel dispositivo prende un altro numero ALSA smette di funzionare (audit P3); se invece funziona, ogni pistone viene comandato da due mappature.
 
