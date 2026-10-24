@@ -123,7 +123,8 @@ Conseguenze da gestire:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│  ●  ORGANO PRONTO                                velesovo4 · rete · 15:47         │  ← stato
+│  ●  ORGANO PRONTO                           Santa Caterina · Ca' Noghera          │  ← stato
+│                                             Organo Velesovo · 15:47               │
 ├──────────────────────────────────────────────────────────────────────────────────┤
 │  PEDALE   Subbas 16'   Octavbas 8'                                               │
 │  I        Principal 8'   Rohrflöte 8'   Octav 2'   Spitzflöte 4'                 │  ← registri
@@ -140,9 +141,11 @@ Conseguenze da gestire:
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **In alto:** stato generale, con un solo colore e una sola frase (verde "ORGANO PRONTO", giallo "ATTENZIONE: …", rosso "PROBLEMA: …"), più organo, modalità e ora.
+- **In alto:** stato generale, con un solo colore e una sola frase in chiaro (verde "ORGANO PRONTO", giallo o rosso con il problema, vedi §6.4). A destra **"Santa Caterina · Ca' Noghera"**, il nome dell'organo (nome leggibile, per esempio "Organo Velesovo", non il nome del file) e l'ora.
 - **Centro (la parte più grande):** registri accesi per divisione, con nomi leggibili; posizione delle casse espressive, unioni, tremoli, combinazione corrente. È la parte musicale.
 - **Spettro e livelli: sempre visibili** (deciso). Lo spettro ha circa 30 bande a terzi d'ottava.
+- **Colonna a destra:** livelli L/R, clip, cuffie, spie delle tastiere (III, II, I, P) e la riga **COMPUTER** con carico, temperatura e memoria in forma semplice ("carico 24% · 42 °C · memoria 41%"). Se un valore supera la soglia diventa giallo e compare il messaggio della §6.4.
+- **Prototipi** (dati finti): `dashboard/prototipi/prova_caratteri.py normale|problema`, con gli screenshot `prova_normale.png` e `prova_problema.png`. Approvati il 24/10 per caratteri, colori, spettro e intestazione.
 - **Riga in basso:** gli ultimi eventi con orario e livello.
 - **Durante il caricamento** la zona dei registri mostra la barra di avanzamento; **in attesa del master** mostra il messaggio e cosa controllare.
 
@@ -162,6 +165,36 @@ Conseguenze da gestire:
 | Nota bloccata | attenzione | aseqdump | |
 | Temperatura CPU alta | attenzione | sensors | |
 | Memoria libera < 500 MB | attenzione | psutil | |
+
+### 6.4 Messaggi all'organista (in chiaro)
+
+Regola: **cosa è successo + cosa fare**, in parole semplici, senza termini tecnici. I termini "master", "xrun", "JACK", "MIDI" non compaiono mai nei messaggi; restano solo nella riga eventi tecnica e nel log.
+
+- **Attenzione e problema:** la barra in alto diventa gialla o rossa con il **titolo**, e il riquadro centrale mostra i **passi numerati** al posto dei registri. I registri restano visibili più in piccolo sotto il riquadro.
+- **Quando il problema si risolve**, il riquadro sparisce da solo e nella riga eventi resta "✓ risolto alle …".
+- **Ogni messaggio indica cosa succede dopo** ("l'organo ripartirà da solo", "attendi 1 minuto"), così l'organista sa se deve fare qualcosa o solo aspettare.
+- **Se non si risolve da sola entro un tempo dato**, il messaggio aggiunge: *"Se non si risolve: chiama il tecnico"* con nome e telefono (da decidere).
+
+Il termine per il PC master è da confermare: qui uso **"computer dell'impianto audio"**, cioè quello a cui sono collegate le casse.
+
+| Situazione | Livello | Titolo (barra in alto) | Cosa fare (riquadro) |
+|---|---|---|---|
+| In attesa del master all'avvio (< 2 min) | info | "Avvio: collegamento con l'impianto audio…" | "Attendi. L'organo parte da solo." |
+| In attesa del master (> 2 min) | **problema** | "Le casse non sono collegate" | 1. Controlla che il computer dell'impianto audio sia acceso. 2. Controlla il cavo di rete tra i due computer. 3. Quando il collegamento torna, l'organo parte da solo. |
+| Master perso durante l'esecuzione | **problema** | "Le casse non ricevono più il suono" | stessi passi; "il suono torna da solo quando il collegamento riprende" |
+| Organo in caricamento | info | "Caricamento dell'organo… 45%" | "Attendi circa 1 minuto." |
+| GrandOrgue riavviato dopo un crash | attenzione | "L'organo si è riavviato" | "Attendi il caricamento (circa 1 minuto). Se succede di nuovo, chiama il tecnico." |
+| GrandOrgue fermo dopo troppi crash | **problema** | "L'organo non riesce a partire" | "Spegni e riaccendi il computer dell'organo. Se il problema resta, chiama il tecnico." |
+| Finestra di errore di GrandOrgue | **problema** | "Errore dell'organo" | "Chiama il tecnico." + testo dell'errore in piccolo, per il tecnico |
+| Cuffie inserite | attenzione fissa | "Cuffie inserite: le casse della chiesa sono spente" | "Togli le cuffie dalla presa verde dietro il computer per suonare in chiesa." |
+| Scatti nel suono (xrun > 2/min) | attenzione | "Il suono può avere piccoli scatti" | "Puoi continuare a suonare. Se peggiora, avvisa il tecnico dopo la messa." |
+| Scatti gravi (xrun > 10/min) | **problema** | "Il suono si interrompe" | "Evita i registri pieni finché non migliora. Avvisa il tecnico." (da verificare se aiuta davvero) |
+| Volume in saturazione (clip) | attenzione | "Volume troppo alto" | "Abbassa il volume sul mixer dell'impianto." (da adattare a come si regola il volume in chiesa) |
+| Tastiera o pedaliera senza segnale | attenzione | "La tastiera II non risponde" | "Controlla che il cavo USB della tastiera sia inserito. Prova a premere un tasto." |
+| Nota bloccata | attenzione | "Una nota resta suonata (II, Do4)" | "Premi e rilascia di nuovo quel tasto." |
+| Computer troppo caldo / memoria scarsa | attenzione | "Il computer dell'organo è sotto sforzo" | "Puoi continuare. Avvisa il tecnico dopo la messa." |
+
+Da decidere: **nome e telefono del tecnico** da mostrare, e come l'organista regola il volume in chiesa (mixer? amplificatore?).
 
 ## 7. Prestazioni: budget e verifica
 
