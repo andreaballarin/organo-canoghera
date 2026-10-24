@@ -27,7 +27,7 @@ Regole di progetto:
 | RAM | 7,4 GB, GrandOrgue ne usa 2,8; nessuno swap | `free -m`, `ps` |
 | Disco | chiavetta USB 2.0: **niente scritture continue** (log e stato in RAM, `/run/user/1000`) | `lsblk` |
 | Schermo | 1 monitor 1920×1080 su HDMI-0; **HDMI-1 e VGA-0 libere** | `xrandr` |
-| Finestra GrandOrgue | circa 1484×676, va lasciata accessibile: **14 registri si comandano solo dallo schermo** | screenshot, audit registri §6.2 |
+| Finestra GrandOrgue | circa 1484×676; resta **dietro** la dashboard (l'organista non la usa, §6.1). 14 registri si comandano solo da lì e non saranno raggiungibili in messa | screenshot, audit registri §6.2 |
 | Software disponibile | Python 3.5 con GTK 3.18 + cairo, psutil, `aseqdump`, `jack_cpu_load`, `sensors` (k10temp), gcc/make | controllo del 24/10 |
 | Software mancante | numpy, header di sviluppo JACK (`libjack-jackd2-dev`), da installare solo per la fase 3 (livelli e spettro) | idem |
 | Browser | Firefox 88: sconsigliato (pesante sulla GPU integrata, rischio per l'audio) | idem |
@@ -56,7 +56,7 @@ GrandOrgue 0.3.1 **non ha un'interfaccia per altri programmi** (nessuna API, OSC
 | Combinazione richiamata | pistoni sul canale 11 (`aseqdump`) + memorie dal `.cmb` | 2 | |
 | "Comando senza effetto" | placchetta premuta (MIDI dalla console) senza conferma da GrandOrgue | 2 | |
 | **Livelli audio (picco, RMS, clip) per canale** | piccolo client JACK in C | 3 | va compilato (header JACK) |
-| Spettro | stesso client, FFT a bassa frequenza | 3 | spegnimento automatico se compaiono xrun |
+| Spettro | stesso client, FFT a bassa frequenza | 3 | riduzione automatica se compaiono xrun (§7) |
 | Numero di voci attive | — | — | **non disponibile** in GrandOrgue 0.3.1 |
 | Errori di caricamento dei campioni | output di GrandOrgue (in `startup.log`) | 1 | solo quello che GrandOrgue scrive |
 | Correlazione di fase, spettrogramma | — | — | escluso: costo/beneficio sfavorevole su questa CPU |
@@ -82,7 +82,8 @@ GrandOrgue 0.3.1 **non ha un'interfaccia per altri programmi** (nessuna API, OSC
 
 - **Processo separato** da GrandOrgue e da `startup.sh`, con il proprio file di autostart: se la dashboard si blocca, l'organo non ne risente. `startup.sh` la riavvia se si chiude.
 - **Il file di stato sta in RAM** (`/run/user/1000`), così non si scrive continuamente sulla chiavetta.
-- **Non prende il fuoco della tastiera** e non si mette sopra la finestra di GrandOrgue.
+- **A schermo intero sopra GrandOrgue**, ma **senza prendere il fuoco della tastiera**.
+- **L'ascolto MIDI dello stato dei registri è un processo a sé**, avviato da `startup.sh` **prima** di GrandOrgue. Scrive lo stato in RAM e l'interfaccia lo legge. Così un riavvio dell'interfaccia non fa perdere lo stato iniziale dei registri, che GrandOrgue invia solo al caricamento dell'organo (§5).
 - **Portabile.** Python 3 + GTK 3 e il MIDI letto con `aseqdump` funzionano uguale sul futuro Xubuntu 24.04 con GrandOrgue 3.x.
 
 ## 5. Stato dei registri: come leggerlo
@@ -104,6 +105,17 @@ GrandOrgue 0.3.1 **non ha un'interfaccia per altri programmi** (nessuna API, OSC
 Il ripiego (ricostruire lo stato dai comandi della console) **non serve**.
 
 Da fare per l'uso reale: aggiungere gli invii al `.cmb` vero di velesovo4 (dopo un backup) e attivare `Midi Through` in `[MIDIOut]` di `GrandOrgueConfig`. `Midi Through` è anche un ingresso di GrandOrgue, ma i messaggi sul canale 16 non comandano nulla, quindi non si creano cicli.
+
+**Regola: un registro mostrato acceso quando è spento è peggio di non mostrarlo.** Quindi:
+
+- **Lo stato si considera noto solo dopo** aver ricevuto la raffica iniziale completa (71 elementi) dal caricamento corrente di GrandOrgue. Prima di allora, e dopo ogni crash o riavvio di GrandOrgue o dell'ascoltatore, la zona registri mostra **"stato dei registri non noto"** in grigio, non registri spenti.
+- **Verifiche sul sistema reale** (fase 2, prima di mostrare i registri all'organista):
+  1. la porta virtuale (`Midi Through 14:0`) esiste sempre con lo stesso nome dopo ogni riavvio;
+  2. numerazione dei canali coerente (16 nel `.cmb` = 15 in `aseqdump`);
+  3. raffica iniziale completa dopo un **crash** e riavvio automatico di GrandOrgue, non solo al primo avvio;
+  4. **tutti** i pistoni (GC e memorie 1–4): ogni registro acceso e spento come previsto, compresi unioni e tremoli;
+  5. casse espressive: il valore segue il pedale per tutta la corsa;
+  6. confronto a campione tra dashboard e finestra di GrandOrgue (screenshot) dopo una sequenza di cambi.
 
 ## 6. Schermata
 
@@ -134,10 +146,11 @@ Conseguenze da gestire:
 ├─────────────────────────────────────────┬────────────────────────────────────────┤
 │  SPETTRO                                │  LIVELLI        L ▮▮▮▮▮▮▮▮▯▯  −6 dB     │
 │  ▁▂▃▅▆▇▇▆▅▅▄▃▃▂▂▁▁▁▁ (bande a 1/3 ott.) │                 R ▮▮▮▮▮▮▮▯▯▯  −8 dB     │
-│  20 Hz        200 Hz       2 kHz   20k  │  CLIP 0   CUFFIE —   MIDI  III II I P  │
-│                                         │                         ●   ●  ●  ○    │
+│  20 Hz        200 Hz       2 kHz   20k  │  CLIP 0   CUFFIE —                     │
+│                                         │  TASTIERE  ● III  ● II  ● I  ○ P       │
+│                                         │  COMPUTER  carico 24% · 42 °C · mem 41%│
 ├─────────────────────────────────────────┴────────────────────────────────────────┤
-│  ✓ 15:02 master collegato    ✓ 15:03 organo caricato    ⚠ 15:40 3 xrun in 1 min  │  ← eventi
+│  ✓ 15:02 impianto audio collegato   ✓ 15:03 organo caricato   ⚠ 15:40 piccoli scatti │  ← eventi
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -161,7 +174,8 @@ Conseguenze da gestire:
 | xrun | attenzione se >2 al minuto, critico se >10 | log jackd | |
 | Clip in uscita | attenzione | organo-meter | |
 | Cuffie inserite (impianto muto) | **attenzione fissa** | amixer | |
-| Nessun MIDI da una tastiera per tutta la sessione | informazione | aseqdump | |
+| Tastiera mai usata finora | **nessun allarme**: spia grigia "non ancora verificata" | aseqdump | non usarla non vuol dire che sia guasta |
+| Dispositivo MIDI della console sparito (era presente, ora non c'è più) | attenzione | `/proc/asound/seq/clients` | solo questo vale come guasto |
 | Nota bloccata | attenzione | aseqdump | |
 | Temperatura CPU alta | attenzione | sensors | |
 | Memoria libera < 500 MB | attenzione | psutil | |
@@ -190,15 +204,30 @@ Il termine per il PC master è da confermare: qui uso **"computer dell'impianto 
 | Scatti nel suono (xrun > 2/min) | attenzione | "Il suono può avere piccoli scatti" | "Puoi continuare a suonare. Se peggiora, avvisa il tecnico dopo la messa." |
 | Scatti gravi (xrun > 10/min) | **problema** | "Il suono si interrompe" | "Evita i registri pieni finché non migliora. Avvisa il tecnico." (da verificare se aiuta davvero) |
 | Volume in saturazione (clip) | attenzione | "Volume troppo alto" | "Abbassa il volume sul mixer dell'impianto." (da adattare a come si regola il volume in chiesa) |
-| Tastiera o pedaliera senza segnale | attenzione | "La tastiera II non risponde" | "Controlla che il cavo USB della tastiera sia inserito. Prova a premere un tasto." |
+| Dispositivo della console scollegato (era presente, ora sparito) | attenzione | "Una tastiera è stata scollegata" | "Controlla che i cavi USB della console siano inseriti. Prova a premere un tasto." (Quale tastiera lo è solo se il dispositivo corrisponde a un solo manuale: da verificare alla console) |
+| Dashboard senza dati | — | "STATO NON DISPONIBILE" (grigio) | "La schermata non riceve informazioni. L'organo potrebbe funzionare comunque: prova a suonare." (§6.5) |
 | Nota bloccata | attenzione | "Una nota resta suonata (II, Do4)" | "Premi e rilascia di nuovo quel tasto." |
 | Computer troppo caldo / memoria scarsa | attenzione | "Il computer dell'organo è sotto sforzo" | "Puoi continuare. Avvisa il tecnico dopo la messa." |
 
 Da decidere: **nome e telefono del tecnico** da mostrare, e come l'organista regola il volume in chiesa (mixer? amplificatore?).
 
+### 6.5 Affidabilità della dashboard
+
+**La dashboard non deve mai dire "ORGANO PRONTO" se ha perso il contatto con le fonti che le permettono di saperlo.**
+
+- **Ogni fonte ha un'ora dell'ultimo aggiornamento:** file di stato di `startup.sh`, JACK, ascoltatore MIDI, misuratore audio, sensori. Ognuna ha anche un tempo massimo oltre il quale il dato è "vecchio" (per esempio 5 s per lo stato, 2 s per i livelli).
+- **Stato verde solo se tutte le fonti necessarie sono fresche** (stato di `startup.sh`, JACK, GrandOrgue). Se una manca:
+  - la barra in alto diventa **grigia** con "STATO NON DISPONIBILE", mai verde;
+  - la parte che dipende da quella fonte si mostra in grigio con "—", senza l'ultimo valore congelato;
+  - un **indicatore discreto** in basso a destra dice quale fonte manca, per il tecnico (per esempio "dati registri: nessun aggiornamento da 40 s").
+- **Fonti facoltative** (spettro, livelli, temperatura): se mancano si spengono solo i rispettivi riquadri, senza cambiare lo stato generale.
+- **Ogni processo della dashboard** (interfaccia, ascoltatore MIDI, misuratore audio) scrive un battito periodico. `startup.sh` lo controlla e riavvia il processo fermo, annotandolo nel log.
+- **Orologio di sistema:** all'avvio salta di anni (audit P4), quindi la freschezza si misura con un **orologio monotono**, non con l'ora del giorno.
+
 ## 7. Prestazioni: budget e verifica
 
-- **Budget:** dashboard intera **< 5% di CPU** in media; nessun thread realtime tranne la callback minima di `organo-meter`, che fa solo massimo e somma dei quadrati, mai FFT.
+- **Budget:** dashboard intera **< 5% di CPU** in media. È un **obiettivo da verificare, non una garanzia**. Nessun thread realtime tranne la callback minima di `organo-meter`, che fa solo massimo e somma dei quadrati, mai FFT.
+- **Lo spettro sempre visibile è una decisione condizionata alla misura.** Diventa definitivo solo dopo la prova **con il master reale in chiesa**, a 256 campioni, con **accordi pieni e registrazioni ricche** tenuti per diversi minuti, oltre che a organo fermo. Se la misura mostra xrun in più, lo spettro passa a un aggiornamento più lento oppure resta visibile solo fuori dalla messa. Si decide con i numeri alla mano.
 - **Priorità:** raccoglitore e interfaccia con `nice 15`. `organo-meter` registrato in JACK ma con la FFT in un thread normale.
 - **Verifica a ogni fase:** conteggio degli xrun in 10 minuti, **con e senza dashboard**, con organo fermo e con un accordo pieno tenuto. Si accetta solo se la differenza è zero.
 - **Spettro sempre visibile, ma economico:** FFT nel client C, fuori dalla callback realtime, a circa 10–15 aggiornamenti al secondo; 30 bande a terzi d'ottava (somme sullo spettro, niente disegno di migliaia di punti); disegno cairo solo delle barre cambiate.
@@ -209,10 +238,10 @@ Da decidere: **nome e telefono del tecnico** da mostrare, e come l'organista reg
 | Fase | Contenuto | Fatto quando |
 |---|---|---|
 | **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | **§5 riuscita** (24/10); **schermata approvata** (24/10); budget di CPU da misurare con il master vero |
-| **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
-| **2. Registri e MIDI** | pannello dei registri accesi con **nomi leggibili** (tabella `nomi_registri.tsv`: nome in GrandOrgue → nome mostrato, da far confermare all'organista), casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
-| **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro sempre visibile con riduzione automatica | livelli coerenti con l'ascolto; xrun invariati con lo spettro attivo |
-| **4. Strumenti per l'organista** | **test automatico all'avvio**, senza intervento: (a) controlli di sistema con una spunta ciascuno: master, JACK e buffer, organo caricato, dispositivi MIDI presenti, cuffie, temperatura, xrun nei primi minuti; (b) **controlli passivi**: la prima volta che arriva una nota da ogni manuale, dalla pedaliera e da ogni cassa espressiva, la sua spunta diventa verde. Il pannello del test resta visibile finché tutto è verde, poi si riduce a una riga "Test superato". Riepilogo dopo la messa (xrun, allarmi, durata). | dopo l'accensione e le prime note, l'organista vede "Test superato" senza aver fatto nulla di speciale; ogni guasto simulato (master spento, tastiera scollegata, cuffie inserite) produce la sua spunta rossa |
+| **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi, **affidabilità dei dati** (§6.5); `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati. **Collaudo del rilevatore di finestre:** (a) errore vero provocato con un'istanza di prova a buffer sbagliato ("wants a different samples per buffer", riprodotto il 24/10): deve comparire l'allarme con il testo; (b) finestra delle impostazioni aperta; (c) un'ora di funzionamento normale senza falsi allarmi. **Collaudo dell'affidabilità:** fermando a turno ogni fonte, lo stato non resta mai verde |
+| **2. Registri e MIDI** | ascoltatore MIDI separato (§4); pannello dei registri accesi con **nomi leggibili** (tabella `nomi_registri.tsv`: nome in GrandOrgue → nome mostrato, da far confermare all'organista), casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto"; "stato non noto" finché manca la raffica iniziale (§5) | tutte le verifiche della §5 superate; ogni placchetta e pistone si riflette sullo schermo entro 0,5 s; dopo un crash simulato di GrandOrgue i registri tornano "non noti" e poi corretti |
+| **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro con riduzione automatica | livelli coerenti con l'ascolto; **misura in chiesa con master reale e accordi pieni**: xrun invariati con lo spettro attivo, altrimenti si applica il ripiego della §7 |
+| **4. Strumenti per l'organista** | **test automatico all'avvio**, senza intervento, con **tre stati per ogni voce: verde = verificato, grigio = non ancora verificato, rosso = guasto accertato**. (a) Controlli di sistema: master, JACK e buffer, organo caricato, dispositivi MIDI presenti, cuffie, temperatura, xrun nei primi minuti. (b) **Controlli passivi**: la prima nota da ogni manuale, dalla pedaliera e da ogni cassa espressiva la porta da grigio a verde. **Il grigio non è mai un allarme.** Il rosso vale solo per guasti accertati (dispositivo sparito, master assente oltre la soglia). Quando tutto è verde il pannello si riduce a "Test superato"; se resta del grigio, a "Test superato (II non ancora usata)". Riepilogo dopo la messa (xrun, allarmi, durata). | dopo l'accensione e le prime note, l'organista vede "Test superato" senza aver fatto nulla di speciale; ogni guasto simulato (master spento, dispositivo MIDI scollegato, cuffie inserite) produce il suo rosso; **una tastiera non suonata resta grigia e non genera allarmi** |
 | 5. Migrazione | passaggio al nuovo sistema (Xubuntu 24.04, GrandOrgue 3.x) | stesso comportamento sul nuovo sistema |
 
 ## 9. Fuori dal perimetro (per ora)
@@ -226,7 +255,7 @@ Da decidere: **nome e telefono del tecnico** da mostrare, e come l'organista reg
 Prese il 2026-10-24:
 
 1. **Un solo monitor, dashboard a schermo intero.** L'organista non tocca mai GrandOrgue (§6.1).
-2. **Spettro sempre visibile durante la messa** (§6.2, §7).
+2. **Spettro sempre visibile durante la messa** (§6.2, §7), **subordinato alla misura con il master reale** (§7).
 3. **Caratteri grandi:** l'organista è abbastanza vicino, ma il testo resta grande (§6.1).
 
 4. **Registri senza comando MIDI:** si accetta che non siano raggiungibili; l'organista non li usa (§6.1).
@@ -234,7 +263,13 @@ Prese il 2026-10-24:
 6. **Test automatico all'avvio** (fase 4): controlli di sistema automatici più controlli passivi alle prime note.
 7. **Un solo utente: l'organista.** Testi brevi e diretti, senza spiegazioni per utenti occasionali; i dettagli tecnici vanno nel manuale.
 
-Nessuna decisione aperta per iniziare.
+Integrate il 2026-10-24 dopo la revisione del piano: stato dei registri mostrato solo se noto (§5), tre stati nel test automatico (fase 4), collaudo del rilevatore di finestre (fase 1), affidabilità della dashboard (§6.5), spettro condizionato alla misura (§7).
+
+Aperte, ma non bloccano la fase 1:
+
+- nome e telefono del tecnico da mostrare nei messaggi;
+- nome del PC master per l'organista ("computer dell'impianto audio"?);
+- come si regola il volume in chiesa (per il messaggio "Volume troppo alto").
 
 ## 11. Rischi
 
@@ -242,7 +277,9 @@ Nessuna decisione aperta per iniziare.
 |---|---|
 | La dashboard rovina l'audio | budget misurato a ogni fase, priorità bassa, spettro economico con riduzione automatica |
 | Errori di GrandOrgue invisibili dietro la dashboard | rilevamento delle finestre di GrandOrgue (§6.1) come allarme critico |
-| La dashboard mostra uno stato sbagliato (per esempio un registro creduto acceso) | fonte esatta (§5) o, col ripiego, segnalare chiaramente "stato stimato" |
+| La dashboard mostra uno stato sbagliato (per esempio un registro creduto acceso) | fonte esatta (§5); "stato non noto" finché manca la raffica iniziale; verifiche sul sistema reale (§5) |
+| La dashboard si ferma o mostra dati vecchi come se fossero attuali | freschezza per ogni fonte, stato grigio "non disponibile", battito controllato da `startup.sh` (§6.5) |
+| Falsi allarmi (tastiera "guasta" solo perché non usata, finestre scambiate per errori) | tre stati nel test, rosso solo per guasti accertati; collaudo del rilevatore (fase 1) |
 | Distrazione dell'organista | niente animazioni inutili, un solo colore di stato, niente finestre a comparsa |
 | Lavoro buttato con la reinstallazione | tecnologie portabili (Python 3, GTK 3, MIDI ALSA) |
 | Schermo sempre acceso | i salvaschermi sono disattivati: valutare uno sfondo scuro per non affaticare il monitor |
