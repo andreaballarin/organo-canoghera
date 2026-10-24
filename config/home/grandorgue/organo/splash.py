@@ -27,6 +27,7 @@ PRONTO_PER = 4          # secondi di "ORGANO PRONTO" prima di chiudere
 STABILE = 3             # secondi di condizioni "pronto" continue prima di crederci: GrandOrgue
                         # apre le porte audio circa 1 s prima di mostrare la finestra di caricamento
 ERRORE_PER = 15         # secondi del messaggio di errore prima di lasciare vedere la finestra
+SPINNER_MS = 80         # ogni quanto ruota lo spinner del passo in corso (ridisegna solo lui)
 
 FONT = "DejaVu Sans"
 SFONDO = (0.07, 0.08, 0.10)
@@ -144,6 +145,7 @@ class Splash:
         self.win.show_all()
         self.aggiorna()
         GLib.timeout_add(500, self.aggiorna)
+        GLib.timeout_add(SPINNER_MS, self.anima)
 
     # --- Modello --------------------------------------------------------------
     def aggiorna(self):
@@ -251,7 +253,33 @@ class Splash:
             self.area.queue_draw()
         return True
 
+    def anima(self):
+        """Ridisegna solo il quadratino dello spinner dei passi in corso."""
+        for i, (_, stato) in enumerate(self.m["passi"]):
+            if stato == "corso":
+                cx, cy = self.centro_spinner(i)
+                self.area.queue_draw_area(cx - 30, cy - 30, 60, 60)
+        return True
+
     # --- Disegno --------------------------------------------------------------
+    @staticmethod
+    def centro_spinner(i):
+        return 142, 260 + 90 * i - 16       # al centro del simbolo del passo i
+
+    def spinner(self, cr, i):
+        """Arco blu che ruota su un cerchio tenue; l'angolo dipende dal tempo, non dai ridisegni."""
+        cx, cy = self.centro_spinner(i)
+        a = (time.monotonic() * 1.2 % 1.0) * 2 * math.pi       # 1,2 giri al secondo
+        cr.set_line_width(6)
+        cr.set_source_rgb(*LINEA)
+        cr.new_path()                       # altrimenti l'arco parte da dove è finito l'ultimo testo
+        cr.arc(cx, cy, 18, 0, 2 * math.pi)
+        cr.stroke()
+        cr.set_source_rgb(*BLU)
+        cr.new_path()
+        cr.arc(cx, cy, 18, a, a + 0.6 * math.pi)
+        cr.stroke()
+
     def testo(self, cr, x, y, s, size, colore, grassetto=False):
         cr.select_font_face(FONT, 0, 1 if grassetto else 0)
         cr.set_font_size(size)
@@ -282,14 +310,12 @@ class Splash:
 
         # Passi dell'avvio
         y = 260
-        for testo_passo, stato in m["passi"]:
-            if stato == "fatto":
-                simbolo, colore = "✓", VERDE
-            elif stato == "corso":
-                simbolo, colore = "●", BLU
+        for i, (testo_passo, stato) in enumerate(m["passi"]):
+            if stato == "corso":
+                self.spinner(cr, i)
             else:
-                simbolo, colore = "○", TENUE
-            self.testo(cr, 120, y, simbolo, 44, colore, True)
+                simbolo, colore = ("✓", VERDE) if stato == "fatto" else ("○", TENUE)
+                self.testo(cr, 120, y, simbolo, 44, colore, True)
             self.testo(cr, 200, y, testo_passo, 44, TESTO if stato != "attesa" else TENUE)
             y += 90
 
