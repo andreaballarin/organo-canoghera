@@ -1,0 +1,43 @@
+# Da fare — organo GrandOrgue Ca' Noghera
+
+Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `audit_registri_2026-10-24.md` (registri e suoni).
+
+## Subito
+
+- [ ] Chiudere la prova del 24/10 sul PC organo (slave NetJack2, istanza GrandOrgue "prova" a 1024, sorveglianza in `/tmp`) e riavviare: il PC torna al funzionamento normale con netone.
+- [ ] **Prima di riportare il PC in chiesa:** rimettere l'IP statico 10.0.0.101 su "Wired connection 1" (ora è DHCP).
+
+## Nuovi progetti
+
+- [ ] **Manuale di istruzioni** (Markdown → PDF da stampare). Due parti:
+  - guida rapida per l'organista: accensione, cosa vuol dire ogni finestra o avviso, cuffie, cosa fare se non suona;
+  - manuale tecnico: architettura (master ↔ PC organo), `startup.sh`, file di configurazione, backup e ripristino, log.
+- [ ] **Dashboard per l'organista sullo schermo del PC organo**: vedi `piano_dashboard.md`.
+
+## Prova in chiesa con il master vero
+
+- [ ] Avvio completo con netone: il log deve dire "master collegato" e "avvio GrandOrgue".
+- [ ] Riavvio del master a organo acceso: le porte si ricreano? Il ricollegamento automatico funziona?
+- [ ] Cuffie: latenza con blocchi da 256 campioni, muto automatico dell'impianto.
+- [ ] Raccogliere le informazioni sul master (audit §8.8): IP, comando netsource e parametri, canali, latenza, scheda audio, cavo o Wi-Fi.
+- [ ] Alla console: placchette e pistoni presenti, uso dei tasti acuti, ascolto delle divisioni (audit registri §8).
+
+## Sistema
+
+- [ ] Disattivare il notificatore degli aggiornamenti (`update-notifier`): apre "Software Updater" davanti a GrandOrgue.
+- [ ] Indagare il crash all'avvio di GrandOrgue (segfault del 24/10 alle 14:32, 1 avvio su 2 dopo l'aggiornamento).
+- [ ] Pulsante "Suona con l'audio del PC" (modalità di riserva) in `startup.sh`. Serve un cavo dal PC al mixer, su un'uscita diversa dalla presa verde (che è delle cuffie).
+- [ ] Aggiornare l'audit di sistema: GrandOrgue vuole esattamente 256 campioni (latenza di rete circa 27 ms, non 107), il Wi-Fi tra master e PC organo è un rischio, le porte JACK vengono ricreate al riavvio del master, netone non è stato rimosso da JACK2.
+- [ ] Immagine completa della chiavetta USB (Clonezilla), poi migrazione su SSD.
+- [ ] Batteria CMOS e controllo delle impostazioni del BIOS.
+- [ ] Sicurezza: password, SSH solo con chiave, utente di audit separato senza sudo completo.
+- [ ] Nomi MIDI legati al numero ALSA (`USB MIDI Interface 20:0`).
+- [ ] Provare GrandOrgue 3.17 su Windows con i campioni dello zip, in vista della reinstallazione su Xubuntu 24.04 + SSD.
+
+## Registri e suoni
+
+- [ ] Conflitto MIDI canale 4 nota 65 (Sesquialtera2x / Sesquinta223).
+- [ ] Decidere sui tasti acuti muti (manuali 56/61, pedaliera 30/32).
+- [ ] Nomi leggibili dei registri nel file `.organ`.
+- [ ] Licenze delle raccolte Sonus Paradisi; identificare 000878 / 001302 / 001303.
+- [ ] Decidere se tenere pb-original2 e le raccolte Prague Baroque (4,1 GB).
