@@ -1,0 +1,130 @@
+### xfce4-power-manager
+/xfce4-power-manager/blank-on-ac                    15
+/xfce4-power-manager/blank-on-battery               10
+/xfce4-power-manager/dpms-enabled                   true
+/xfce4-power-manager/dpms-on-ac-off                 60
+/xfce4-power-manager/dpms-on-ac-sleep               20
+/xfce4-power-manager/dpms-on-battery-off            30
+/xfce4-power-manager/dpms-on-battery-sleep          15
+/xfce4-power-manager/lock-screen-suspend-hibernate  true
+/xfce4-power-manager/logind-handle-lid-switch       false
+/xfce4-power-manager/power-button-action            3
+### xfce4-session
+/compat/LaunchGNOME                   true
+/general/FailsafeSessionName          Failsafe
+/general/SaveOnExit                   false
+/general/SessionName                  Default
+/sessions/Failsafe/Client0_Command    <<UNSUPPORTED>>
+/sessions/Failsafe/Client0_PerScreen  false
+/sessions/Failsafe/Client1_Command    <<UNSUPPORTED>>
+/sessions/Failsafe/Client1_PerScreen  false
+/sessions/Failsafe/Client2_Command    <<UNSUPPORTED>>
+/sessions/Failsafe/Client2_PerScreen  false
+/sessions/Failsafe/Client3_Command    <<UNSUPPORTED>>
+/sessions/Failsafe/Client3_PerScreen  false
+/sessions/Failsafe/Client4_Command    <<UNSUPPORTED>>
+/sessions/Failsafe/Client4_PerScreen  false
+/sessions/Failsafe/Count              5
+/sessions/Failsafe/IsFailsafe         true
+/shutdown/LockScreen                  true
+/splash/Engine                        
+/startup/screensaver/type             xscreensaver
+### xfce4-panel
+/configver                          2
+/panels                             1
+/panels/panel-0/autohide-behavior   0
+/panels/panel-0/background-alpha    80
+/panels/panel-0/background-style    0
+/panels/panel-0/enter-opacity       100
+/panels/panel-0/leave-opacity       100
+/panels/panel-0/length              100
+/panels/panel-0/length-adjust       true
+/panels/panel-0/mode                0
+/panels/panel-0/plugin-ids          <<UNSUPPORTED>>
+/panels/panel-0/position            p=6;x=0;y=0
+/panels/panel-0/position-locked     true
+/panels/panel-0/size                24
+/panels/panel-0/span-monitors       false
+/plugins/plugin-1                   whiskermenu
+/plugins/plugin-2                   tasklist
+/plugins/plugin-2/flat-buttons      true
+/plugins/plugin-3                   separator
+/plugins/plugin-3/expand            true
+/plugins/plugin-3/style             0
+/plugins/plugin-4                   systray
+/plugins/plugin-4/names-visible     <<UNSUPPORTED>>
+/plugins/plugin-4/show-frame        false
+/plugins/plugin-4/size-max          22
+/plugins/plugin-5                   power-manager-plugin
+/plugins/plugin-6                   indicator
+/plugins/plugin-6/blacklist         <<UNSUPPORTED>>
+/plugins/plugin-6/known-indicators  <<UNSUPPORTED>>
+/plugins/plugin-7                   separator
+/plugins/plugin-7/expand            false
+/plugins/plugin-7/style             0
+/plugins/plugin-8                   clock
+/plugins/plugin-8/digital-format    %d %b, %H:%M
+### xsettings
+/Gtk/ButtonImages               true
+/Gtk/CanChangeAccels            false
+/Gtk/ColorPalette               black:white:gray50:red:purple:blue:light blue:green:yellow:orange:lavender:brown:goldenrod4:dodger blue:pink:light green:gray10:gray30:gray75:gray90
+/Gtk/CursorThemeName            Human
+/Gtk/CursorThemeSize            24
+/Gtk/DecorationLayout           menu:minimize,maximize,close
+/Gtk/FontName                   Noto Sans 9
+/Gtk/IconSizes                  gtk-button=16,16
+/Gtk/KeyThemeName               
+/Gtk/MenuBarAccel               F10
+/Gtk/MenuImages                 true
+/Gtk/ToolbarIconSize            3
+/Gtk/ToolbarStyle               icons
+/Net/CursorBlink                true
+/Net/CursorBlinkTime            1200
+/Net/DndDragThreshold           8
+/Net/DoubleClickDistance        5
+/Net/DoubleClickTime            400
+/Net/EnableEventSounds          false
+/Net/EnableInputFeedbackSounds  false
+/Net/IconThemeName              elementary-xfce-darker
+/Net/SoundThemeName             default
+/Net/ThemeName                  Greybird
+/Xft/Antialias                  1
+/Xft/DPI                        96
+/Xft/Hinting                    1
+/Xft/HintStyle                  hintslight
+/Xft/Lcdfilter                  lcddefault
+/Xft/RGBA                       rgb
+### gsettings apps.light-locker
+apps.light-locker late-locking false
+apps.light-locker lock-after-screensaver uint32 0
+apps.light-locker lock-on-suspend true
+apps.light-locker idle-hint false
+apps.light-locker lock-on-lid false
+### xset q
+Keyboard Control:
+  auto repeat:  on    key click percent:  0    LED mask:  00000002
+  XKB indicators:
+    00: Caps Lock:   off    01: Num Lock:    on     02: Scroll Lock: off
+    03: Compose:     off    04: Kana:        off    05: Sleep:       off
+    06: Suspend:     off    07: Mute:        off    08: Misc:        off
+    09: Mail:        off    10: Charging:    off    11: Shift Lock:  off
+    12: Group 2:     off    13: Mouse Keys:  off
+  auto repeat delay:  500    repeat rate:  20
+  auto repeating keys:  00ffffffdffffbbf
+                        fadfffefffedffff
+                        9fffffffffffffff
+                        fff7ffffffffffff
+  bell percent:  50    bell pitch:  400    bell duration:  100
+Pointer Control:
+  acceleration:  2/1    threshold:  4
+Screen Saver:
+  prefer blanking:  yes    allow exposures:  yes
+  timeout:  900    cycle:  0
+Colors:
+  default colormap:  0x20    BlackPixel:  0x0    WhitePixel:  0xffffff
+Font Path:
+  /usr/share/fonts/X11/misc,/usr/share/fonts/X11/Type1,built-ins
+DPMS (Energy Star):
+  Standby: 1200    Suspend: 0    Off: 3600
+  DPMS is Enabled
+  Monitor is On

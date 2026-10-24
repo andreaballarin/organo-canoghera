@@ -1,0 +1,40 @@
+NAME="Ubuntu"
+VERSION="16.04 LTS (Xenial Xerus)"
+ID=ubuntu
+ID_LIKE=debian
+PRETTY_NAME="Ubuntu 16.04 LTS"
+VERSION_ID="16.04"
+HOME_URL="http://www.ubuntu.com/"
+SUPPORT_URL="http://help.ubuntu.com/"
+BUG_REPORT_URL="http://bugs.launchpad.net/ubuntu/"
+UBUNTU_CODENAME=xenial
+Linux studio 4.4.0-21-generic #37-Ubuntu SMP Mon Apr 18 18:33:37 UTC 2016 x86_64 x86_64 x86_64 GNU/Linux
+CPU(s):                4
+Model name:            AMD Athlon(tm) 5350 APU with Radeon(tm) R3
+              total        used        free      shared  buff/cache   available
+Mem:           7415         433        3292         111        3688        6803
+Swap:             0           0           0
+NAME    SIZE TYPE FSTYPE MOUNTPOINT MODEL
+sda    57,9G disk                   Ultra Fit       
+└─sda1 57,9G part btrfs  /home      
+Bus 002 Device 003: ID 0781:5583 SanDisk Corp. 
+Bus 002 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 004 Device 002: ID 046d:c548 Logitech, Inc. 
+Bus 004 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 003 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 006 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 005 Device 002: ID 413c:2106 Dell Computer Corp. Dell QuietKey Keyboard
+Bus 005 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 008 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 007 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+ 0 [HDMI           ]: HDA-Intel - HDA ATI HDMI
+                      HDA ATI HDMI at 0xffb64000 irq 42
+ 1 [Generic        ]: HDA-Intel - HD-Audio Generic
+                      HD-Audio Generic at 0xffb60000 irq 16
+client 0: 'System' [type=kernel]
+    0 'Timer           '
+    1 'Announce        '
+	Connecting To: 128:0
+client 14: 'Midi Through' [type=kernel]
+    0 'Midi Through Port-0'

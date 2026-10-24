@@ -1,0 +1,239 @@
+# Audit PC organo GrandOrgue — Santa Caterina, Ca' Noghera
+
+- **Data audit:** 2026-10-24, 13:00–13:08 (ora del PC organo, CEST)
+- **Host:** `studio`, 192.168.4.81, utente `grandorgue`, accesso SSH da 192.168.4.78 (PC dell'audit)
+- **Tipo:** sola lettura (vedi §7 per l'unica scrittura accidentale)
+- **Chiave host SSH** verificata con il `known_hosts` locale: ED25519 `SHA256:7wL49ypNerN3fsWtlXc34D/2Q5xOmS7+yIQSO/Dk6Cs`
+
+---
+
+## 1. Riepilogo
+
+1. **Cosa funziona:** il PC si avvia con autologin, `startup.sh` parte da solo e lancia `jackd` col driver netone (48 kHz, buffer 1024, in ascolto su UDP 3000). Il sample set `velesovo4.organ` è integro: 2965 WAV su 2965 presenti.
+2. **Cosa è a rischio:** al momento dell'audit **GrandOrgue non era in esecuzione**. `startup.sh` era fermo da 22 minuti in attesa del PC master, senza messaggi né timeout. L'IP del PC organo è assegnato via **DHCP**, non è statico. Tutto il sistema gira su una **chiavetta USB SanDisk** estraibile.
+3. **Cosa sistemare per primo:** rendere stabile l'IP (statico o prenotazione DHCP). Etichettare e fare subito un'immagine di backup della chiavetta USB di sistema. Correggere `startup.sh` in modo che parta una sola volta, mostri all'organista che sta aspettando il master e scriva un log.
+
+---
+
+## 2. Problemi critici (possono impedire di suonare durante la messa)
+
+### C1 — GrandOrgue non parte finché il master non si collega; l'organista non vede nulla
+- **Prova:** `ps -eo pid,ppid,...,args`
+  ```
+  967  962 ... 12:40:20  /bin/sh /home/grandorgue/startup.sh
+  971  967 ... 12:40:20  jackd -R -S -d netone
+  13966 967 ...          sleep 1          ← lo script è ancora nel ciclo
+  ```
+  Nessun processo `GrandOrgue` nell'elenco.
+- `jack_wait -c` → `running`; `jack_lsp`, `jack_lsp -c` → **output vuoto**; `jack_lsp -L | wc -c` → `0`.
+- `ss -uanp` → `*:3000 users:(("jackd",pid=971))`: il driver netone aspetta il master, che non si è collegato.
+- `startup.sh` (vedi §2.1): il secondo ciclo `while [ \`jack_lsp -L|wc -c\` -eq 0 ]` non ha timeout. L'output di jackd va in `/dev/null` e non c'è nessun avviso a schermo.
+- **Effetto:** se il master è spento, ha un IP diverso o non trova il PC organo, l'organista vede solo il desktop e non ha modo di capire cosa succede né di intervenire.
+
+#### 2.1 Flusso di `~/startup.sh` (letto con `cat -A ~/startup.sh`)
+1. Viene lanciato in background da **`~/.profile`**, all'ultima riga: `/home/grandorgue/startup.sh &`. Non esiste `~/.config/autostart` (`ls` → "No such file or directory").
+2. Avvia `jackd -R -S -d netone` (realtime, sincrono, driver netone con parametri di default) e scarta stdout e stderr in `/dev/null`.
+3. **Ciclo 1:** ripete `jack_wait -c` ogni secondo finché non risponde `running`. Non ha timeout: se jackd non parte, resta bloccato per sempre.
+4. **Ciclo 2:** ripete `jack_lsp -L` ogni secondo finché l'output non è vuoto. Con netone le porte compaiono solo quando il master si collega. **Questa è la logica che blocca l'avvio.** Non ha timeout né messaggi.
+5. Lancia `GrandOrgue velesovo4.organ &`, con un percorso **relativo** che funziona solo se la directory corrente è `$HOME`.
+6. Se poi GrandOrgue o jackd si chiudono, nessuno li riavvia.
+
+### C2 — Ogni login shell lancia un altro `startup.sh`: rischio di due GrandOrgue
+- **Prova:** `ps` mostra una **seconda istanza**:
+  ```
+  11808 11807  13:00:04  -bash                       (sshd: grandorgue@pts/0)
+  11820 11808  13:00:04  /bin/sh /home/grandorgue/startup.sh
+  ```
+  `who -a` → `grandorgue pts/0 2026-10-24 13:00 (192.168.4.78)`. syslog → `Oct 24 13:00:05 Started Session 1 of user grandorgue`.
+- Questa sessione interattiva **non è dell'audit**: i comandi dell'audit girano senza terminale (`sshd: grandorgue@notty`), quindi non leggono `~/.profile`, e iniziano dalla Session 2 (`sudo` alle 13:01:50). Viene però dallo stesso IP, 192.168.4.78: probabilmente è una sessione aperta a mano subito dopo l'installazione di `openssh-server` (12:59:43, `/var/log/dpkg.log`).
+- **Effetto:** quando il master si collega, **entrambe** le istanze lanceranno GrandOrgue. Con `MemoryLimit=7215` MB, 7415 MB di RAM totali e 0 di swap (vedi C5), due istanze possono esaurire la memoria e bloccare il PC. Lo stesso succede a ogni `ssh` interattivo, `su - grandorgue` o login da TTY.
+- **Azione immediata consigliata (non eseguita):** terminare il PID 11820 e chiudere la sessione pts/0 prima della prossima messa.
+
+### C3 — L'IP 192.168.4.81 è DHCP, non statico
+- **Prova:** `ip addr` → `inet 192.168.4.81/24 ... scope global dynamic enp2s0 valid_lft 85938sec`.
+- `nmcli ... con show "Wired connection 1"` → `ipv4.method: auto`, `ipv4.addresses:` (vuoto).
+- `/etc/network/interfaces` contiene solo `lo`; non esiste `/etc/netplan`.
+- **Effetto:** se il router (dominio di ricerca `homenet.telecomitalia.it`, gateway 192.168.4.1) assegna un altro indirizzo, per esempio dopo un reset o una sostituzione, il master non trova più il PC organo e si ricade in C1. Non so se sul router esiste una **prenotazione DHCP**: non verificato.
+
+### C4 — Il sistema operativo gira su una chiavetta USB
+- **Prova:** `lsblk` → `sda 57,9G disk ... MODEL "Ultra Fit"`; `/sys/block/sda/device/vendor` → `SanDisk`; `lsusb` → `Bus 002 Device 003: ID 0781:5583 SanDisk Corp.` (bus USB 2.0).
+- `/etc/fstab`: sia `/` che `/home` stanno su `sda1`, in btrfs, con i subvolume `@` e `@home`.
+- `df -h` → `/dev/sda1 58G 29G 28G 52%`.
+- **Effetto:** basta togliere la chiavetta (sembra una chiavetta qualsiasi lasciata nel PC) e il sistema si blocca subito. La memoria flash USB si usura col tempo e non ha SMART. L'I/O su USB 2.0 è lento, quindi il caricamento dei campioni (circa 6 GB di cache) è lento. Inoltre **non risulta alcun backup**: non verificato, non ho trovato tracce.
+
+### C5 — Memoria: GrandOrgue può usare quasi tutta la RAM e non c'è swap
+- **Prova:** `free -m` → `Mem: total 7415`, `Swap: 0`.
+- `~/GrandOrgueConfig` → `MemoryLimit=7215.000000`, `PolyphonyLimit=2900`.
+- Cache in `~/GrandOrgueCache`: tre file da 2,96 GB, 2,67 GB e 0,75 GB.
+- **Effetto:** con un solo GrandOrgue il margine è stretto. Con due istanze (C2) il blocco è probabile.
+
+### C6 — Lo schermo si oscura e può bloccarsi durante la messa
+- **Prova:** `xset q` (DISPLAY=:0) → screensaver `timeout: 900`, DPMS `Standby: 1200  Off: 3600`, `DPMS is Enabled`.
+- `xfconf-query -c xfce4-power-manager` → `blank-on-ac 15`, `dpms-on-ac-sleep 20`, `dpms-on-ac-off 60`.
+- `light-locker` è in esecuzione (PID 1215). `gsettings apps.light-locker` → `lock-after-screensaver 0`, `late-locking false`, `lock-on-suspend true`.
+- **Effetto:** dopo 15 minuti senza mouse o tastiera lo schermo diventa nero. Le tastiere MIDI non contano come attività per X, quindi può succedere anche mentre si suona. Se light-locker blocca la sessione, serve la password. **Il blocco effettivo dopo l'oscuramento non l'ho provato** (vedi §4).
+
+---
+
+## 3. Problemi da pianificare
+
+### P1 — Sistema operativo fuori supporto, mai aggiornato
+- `/etc/os-release` → `Ubuntu 16.04 LTS (Xenial)`, Xubuntu (`xubuntu-desktop 2.206`). Il supporto standard è finito ad aprile 2021 e anche ESM risulta scaduto.
+- `uname -a` → kernel `4.4.0-21-generic` del 18/04/2016, cioè quello originale dell'installazione.
+- `apt list --upgradable` (cache locale delle liste, aggiornata il 2026-10-23 alle 09:59) → **699 pacchetti**, di cui **464 da `xenial-security`**. Tra questi `linux-image-generic` (4.4.0.21 → 4.4.0.210), `libc6`, `openssl`, `sudo`.
+- `/etc/apt/apt.conf.d/20auto-upgrades` → `Unattended-Upgrade "1"`, ma `unattended-upgrades.log.*` mostra solo esecuzioni avviate e mai completate, per esempio `2018-01-17 ERROR Temporary failure resolving 'it.archive.ubuntu.com'`. Probabilmente il PC resta acceso troppo poco o senza DNS. **Rischio:** un aggiornamento automatico può partire all'avvio (`apt-daily.timer`, ultimo avvio oggi alle 12:57:22), caricare la chiavetta USB durante la messa, oppure restare a metà se il PC viene spento.
+
+### P2 — GrandOrgue vecchio, da un repository personale
+- `dpkg -l` → `grandorgue 0.3.1.2217-142.1`. `which` → `/usr/bin/GrandOrgue`.
+- Sorgente: `download.opensuse.org/repositories/home:/e9925248:/grandorgue/xUbuntu_16.04`, con lista `Release` del 2016-12-09. È un repository personale su OBS che può sparire da un momento all'altro.
+
+### P3 — Nomi MIDI legati al numero di client ALSA
+- `aconnect -l` e `amidi -l` (oggi): **nessun dispositivo MIDI hardware**, solo `System` (0) e `Midi Through` (14). `lsusb` non mostra interfacce MIDI. Le tastiere quindi erano scollegate o sono collegate al master: non verificato.
+- `~/GrandOrgueConfig`, sezione `[MIDIIn]`, identifica i dispositivi con **nome + client:porta**, e lo stesso dispositivo compare con numeri diversi:
+  - `masterkey 61 16:0`, `masterkey 61 24:0`, `masterkey 61 28:0`
+  - `USB MIDI Interface 20:0`, `USB MIDI Interface 24:0`
+  - più `KMidimon 128:0/129:0`, `Midi Through 14:0`, `Jack: jack_mixer:midi out`
+- Le combinazioni `Setter004`, `Setter007`–`Setter010` sono assegnate **solo** a `MIDIDevice001=USB MIDI Interface 20:0`.
+- **Conclusione:** questi numeri **dipendono dall'ordine di collegamento e di avvio**. Se l'interfaccia prende il numero 24 invece di 20, i pistoni delle combinazioni smettono di funzionare. Che i nomi cambino davvero da un riavvio all'altro **non l'ho potuto osservare direttamente**: c'era un solo avvio nei log e nessun dispositivo collegato. Lo deduco dalle voci duplicate nella configurazione.
+
+### P4 — Batteria CMOS probabilmente scarica: orologio sbagliato all'avvio
+- `who -b` → `system boot 2014-10-27 02:41`. `last -x` registra riavvii al "27 ottobre" e login al "21 dicembre 2016" per molti avvii diversi. Nel journal dell'avvio corrente ci sono eventi datati `feb 11 2016`, poi `dic 21 2016`, poi `ott 24 2026`.
+- `timedatectl` adesso → `NTP synchronized: yes`, RTC corretto. L'orologio viene quindi corretto solo da NTP, circa 17 minuti dopo l'avvio.
+- **Effetti:** salti di 10 anni dell'orologio mentre JACK e GrandOrgue sono già avviati. I timestamp di file e log non sono affidabili (per esempio `GrandOrgueConfig` risulta modificato il "21 dic 2016"). Se la batteria è scarica, anche le impostazioni BIOS, compreso "Restore on AC Power Loss", potrebbero tornare ai valori di fabbrica (non verificato, vedi §4).
+- Conseguenza indiretta: `LastUse` in `GrandOrgueConfig` vale 1482328706 (21/12/2016) per velesovo4 e 1500649584 (21/07/2017) per `pb-original2.organ`. Se GrandOrgue venisse lanciato **dal menu senza argomenti** (`LoadLastFile=Y`), è probabile che carichi `pb-original2` invece di velesovo4. È una deduzione, non l'ho verificata.
+
+### P5 — L'organista non ha un modo semplice per riavviare GrandOrgue
+- `ls ~/Desktop` → solo `jack_mixer.desktop`, `kmidimon.desktop` e `qjackctl.desktop`. Non c'è un'icona "Avvia organo".
+
+### P6 — Sicurezza dell'accesso
+- `sudo -l` → `(ALL : ALL) ALL`: l'utente `grandorgue` è **amministratore completo** (gruppi `sudo`, `adm`). Non esiste la whitelist "utente audit" prevista dal brief.
+- La password è banale e `sshd` è attivo da oggi su `*:22` (`ss -lnt`) con `PasswordAuthentication` lasciato al default (`yes`). Chiunque sulla LAN della chiesa può diventare root.
+- Nella home c'è un file estraneo `~/ssh.deb` (641 KB, 24/10 12:35). `dpkg.log` mostra `install openssh-server:amd64 1:10.6p1-1 1:7.2p2-4ubuntu2.10`, quindi una versione 10.6p1 non di Ubuntu era stata registrata in precedenza.
+
+### P7 — Log non persistenti
+- Non esiste `/var/log/journal`; esiste solo `/run/log/journal`, in RAM. `journalctl --list-boots` → un solo avvio. Dopo un problema durante la messa e un riavvio, il journal è perso. Resta solo `/var/log/syslog`, che però contiene molto poco perché jackd scrive in `/dev/null`.
+
+### P8 — Avvisi hardware e di sistema da tenere d'occhio (journal e dmesg dell'avvio corrente)
+- `dmesg` → `[1104.99] Uhhuh. NMI received for unknown reason 31 on CPU 3` (oggi alle 12:58:32). È un evento hardware non classificato e isolato; da monitorare.
+- `BTRFS error (device sda1): could not find root 8` (due volte all'avvio). Di solito è innocuo; non l'ho approfondito perché `btrfs device stats` richiede root.
+- `avahi-daemon: Host name conflict, retrying with studio-2`: sulla LAN c'è un altro dispositivo che annuncia il nome `studio`, forse il master.
+- `su[2979]: pam_authenticate: Authentication failure`: un tentativo di `su` fallito oggi, con data registrata "dic 21" per via dell'orologio.
+- Non significativi: `alsactl restore` exit 99, `thermald` (CPU AMD), oFono, blueman/Mir, gvfs smb.
+- **Journal per jackd, netone e GrandOrgue: nessuna riga.** jackd scrive in `/dev/null` e GrandOrgue non è mai partito.
+
+### P9 — Altro
+- `/etc/lightdm/lightdm.conf` ha i permessi `-rw-rw-r-- root root`, scrivibile dal gruppo root. Non è grave, ma è fuori standard.
+- `~/pb-original2.organ` ha i permessi `-rwxrwxrwx`, scrivibile da chiunque.
+- Ci sono due copie di backup delle combinazioni, `~/GrandOrgueData.20180118/` e `~/GrandOrgue/Settings/*-trasloco-hardware.cmb`: bene, ma stanno sulla stessa chiavetta.
+- **"Pannello di stato":** non trovato. Niente in autostart, `/usr/local/bin`, `/opt` o sul Desktop, e nessun processo corrispondente.
+
+---
+
+## 4. Cosa non è stato possibile verificare
+
+| Voce | Motivo |
+|---|---|
+| Ping e raggiungibilità del PC master | L'IP del master nel brief era un segnaposto (`{{IP_MASTER}}`). Non ho tentato di indovinarlo. Nella tabella ARP (`ip neigh`) ci sono 192.168.4.1, .2, .3 e .78; nessun file sul PC organo contiene IP 192.168.x (`grep`). |
+| Conflitti di IP | Servirebbe `arping -D`, che richiede root. `ip neigh` non mostra MAC duplicati, ma non è una prova sufficiente. |
+| Prenotazione DHCP sul router | Fuori dal PC organo. |
+| "Restore on AC Power Loss" (BIOS) | `dmidecode` richiede sudo, e l'utente non ha una whitelist ma `ALL`. Per regola ho usato sudo solo per `sudo -l`. Di solito questa voce non è comunque leggibile da dmidecode. |
+| Stato SMART / salute della chiavetta | `smartctl` non è installato e le chiavette USB non supportano SMART. `btrfs device stats` → "Operation not permitted". |
+| Contenuto di `/etc/NetworkManager/system-connections/Wired connection 1` | Permessi 600 root. Ho letto solo i campi pubblici con `nmcli`. |
+| Nomi MIDI tra un riavvio e l'altro | Nessun dispositivo MIDI collegato al momento; un solo avvio nel journal (volatile). |
+| Log degli avvii precedenti | Journal non persistente. |
+| Comportamento reale di light-locker dopo l'oscuramento | Servirebbe aspettare 15 minuti davanti allo schermo. |
+| Funzionamento di GrandOrgue (audio, latenza, xrun) | GrandOrgue non era in esecuzione; non l'ho avviato. |
+| Dove sono collegate le tastiere MIDI (PC organo o master) | Nessun dispositivo visibile; serve un controllo fisico. |
+| Chi ha aperto la sessione SSH su pts/0 e installato openssh-server | Ho letto solo log e processi. **Non ho letto** `~/.bash_history`, che potrebbe contenere password. |
+
+**File che possono contenere segreti (solo segnalati, non letti):** `~/.bash_history`, `/etc/NetworkManager/system-connections/Wired connection 1`. `~/.ssh/` è vuota. `~/Release.key` è una chiave GPG pubblica del repository, quindi non è un segreto.
+
+---
+
+## 5. Proposte di modifica (da NON applicare senza prova)
+
+| # | File / oggetto | Modifica suggerita | Rischio |
+|---|---|---|---|
+| 1 | Processo PID 11820 e sessione SSH pts/0 | **Subito:** `kill 11820` e chiudere la sessione pts/0, per evitare un doppio GrandOrgue. | Basso |
+| 2 | Router **oppure** NM `Wired connection 1` | Prenotazione DHCP del MAC `d0:50:99:1d:4a:19` → 192.168.4.81 sul router (preferibile), oppure `nmcli con mod "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.4.81/24 ipv4.gateway 192.168.4.1 ipv4.dns 192.168.4.1`. | Medio: con l'IP statico va escluso .81 dal pool DHCP del router, altrimenti si crea un conflitto. |
+| 3 | `~/.profile` + nuovo `~/.config/autostart/organo.desktop` | Togliere `startup.sh &` da `.profile` e lanciarlo da un file `.desktop` in autostart, che parte solo con la sessione grafica. | Basso; va provato con un riavvio. |
+| 4 | `~/startup.sh` | (a) blocco contro le istanze multiple (`flock -n /tmp/organo.lock`); (b) log su file invece di `/dev/null`; (c) parametri netone espliciti; (d) percorso assoluto `/home/grandorgue/velesovo4.organ`; (e) durante l'attesa del master, avviso visibile (`zenity`/`notify-send` "In attesa del PC master…") e dopo N secondi messaggio chiaro con cosa controllare; (f) riavvio automatico di GrandOrgue se si chiude. | Medio: va provato prima di una domenica, con il master acceso e spento. |
+| 5 | Chiavetta USB di sistema | **Subito:** immagine completa (Clonezilla/`dd` da live USB) su un disco esterno, ed etichetta "SISTEMA ORGANO – NON RIMUOVERE". **Poi:** migrare su SSD SATA interno. | Basso per il backup; medio per la migrazione (UUID, bootloader). |
+| 6 | xfconf `xfce4-power-manager`, autostart di `light-locker` | `blank-on-ac 0`, `dpms-enabled false`; disattivare light-locker per l'utente (`~/.config/autostart/light-locker.desktop` con `Hidden=true`); `xset s off -dpms` nella sessione. | Basso (il monitor resta acceso: va spento a fine messa). |
+| 7 | Tasto di accensione (`power-button-action`, ora `3` = chiedi) | Valutare `4` (spegnimento diretto e pulito) se l'organista spegne col tasto; in ogni caso spiegare all'organista di **non** tenerlo premuto. | Basso |
+| 8 | `~/GrandOrgueConfig` | Abbassare `MemoryLimit` a circa 5000 MB; in alternativa aggiungere zram/swap (sulla chiavetta USB lo swap è sconsigliato). | Basso; verificare che velesovo4 si carichi tutto. |
+| 9 | MIDI (`[MIDIIn]`, Setter) | Con le tastiere collegate, documentare le porte USB fisiche usate e rimuovere le voci duplicate. A lungo termine, GrandOrgue 3.x permette di riconoscere i dispositivi per nome tramite espressioni regolari. | Medio: rischio di perdere le assegnazioni MIDI; fare prima un backup di `GrandOrgueConfig` e dei `.cmb`. |
+| 10 | Batteria CMOS (hardware) | Sostituire la CR2032, poi in BIOS controllare data e ora, ordine di avvio (USB) e "Restore on AC Power Loss". | Basso, ma se il BIOS torna ai valori di fabbrica può cambiare l'ordine di avvio: controllare prima di richiudere. |
+| 11 | Desktop | Icona "Avvia organo" che lancia lo stesso `startup.sh` corretto (con il blocco del punto 4). | Basso |
+| 12 | `/etc/ssh/sshd_config`, account | Cambiare la password; `PasswordAuthentication no` con chiave, oppure `sshd` limitato alla LAN; creare un utente di audit separato con whitelist sudo, come previsto dal brief; togliere `grandorgue` dal gruppo `sudo`. | Medio: rischio di restare chiusi fuori. Lasciare una sessione aperta durante la modifica. |
+| 13 | Politica di aggiornamento (`20auto-upgrades`) | Disattivare `Unattended-Upgrade` (gli aggiornamenti a metà sono il rischio peggiore) e pianificare **una** finestra di manutenzione. A medio termine reinstallare su una LTS supportata con GrandOrgue 3.x, dopo aver clonato il sistema attuale. | Alto per l'aggiornamento in sé (kernel 4.4.0-21 → 210, repo GrandOrgue fermo a xenial); basso per la sola disattivazione. |
+| 14 | Journal | `mkdir /var/log/journal` (journal persistente) con un limite basso (`SystemMaxUse=50M`) per contenere l'usura della chiavetta. | Basso o medio (scritture su flash). |
+| 15 | `/tmp/.x_none`, `~/ssh.deb` | Cancellare `/tmp/.x_none` (creato per errore dall'audit, vedi §7; sparirebbe comunque al prossimo riavvio, perché `/tmp` viene svuotata all'avvio) e `~/ssh.deb`, se non serve. | Nullo |
+
+---
+
+## 6. Comandi eseguiti
+
+### Sul PC locale dell'audit (Windows, 192.168.4.78)
+- `which ssh sshpass plink; ssh -V; ls ~/.ssh`
+- `grep -c 192.168.4.81 ~/.ssh/known_hosts`
+- `ssh-keygen -F 192.168.4.81 -f ~/.ssh/known_hosts -l`
+- `Get-NetIPAddress -AddressFamily IPv4`
+- Connessione: `plink -batch -ssh -hostkey SHA256:7wL4… -pw *** grandorgue@192.168.4.81 "<comando>"`. Il primo tentativo senza `-hostkey` è stato rifiutato da plink prima dell'autenticazione.
+
+### Sul PC organo (in ordine)
+```sh
+hostname; id; sudo -n -l
+echo *** | sudo -S -l                               # unico uso di sudo
+cat /etc/os-release; lsb_release -a; uname -a; uptime; last -x -n 40
+echo $XDG_CURRENT_DESKTOP; ls /usr/share/xsessions; dpkg -l xubuntu-desktop xfce4-session lightdm gdm3
+date; timedatectl; who -b; journalctl --list-boots
+ls -la ~/.config/autostart; cat ~/.config/autostart/*; ls /etc/xdg/autostart
+ls -la /etc/lightdm /etc/lightdm/lightdm.conf.d /usr/share/lightdm/lightdm.conf.d; grep -v '^#' <ogni .conf lightdm>
+ls -la ~; cat ~/.profile (~/.xprofile ~/.xsessionrc ~/.bash_login se presenti)
+cat -A ~/startup.sh; ps -eo pid,ppid,user,lstart,etime,ni,rtprio,cls,args --sort=pid | grep -Ei ...
+ls -la ~/Desktop; cat ~/Desktop/*.desktop; cat ~/.xsession-errors; cat ~/.xscreensaver
+who -a; jack_wait -c; jack_lsp; jack_lsp -c; jack_lsp -L | wc -c; jack_samplerate; jack_bufsize
+jackd --version; dpkg -l | grep -Ei 'jack|netone|celt|opus'; ls -la /usr/lib/x86_64-linux-gnu/jack/; ls /usr/lib/jack
+cat ~/.jackdrc; ls ~/.config/jack ~/.config/rncbc.org; ulimit -r -l; cat /etc/security/limits.d/audio.conf
+aconnect -l; amidi -l; cat /proc/asound/cards; cat /proc/asound/seq/clients; lsusb
+ls -la /etc/udev/rules.d/; grep -rh snd /etc/modprobe.d/
+which GrandOrgue; ls -la /usr/bin/GrandOrgue; dpkg -S /usr/bin/GrandOrgue; dpkg -l | grep -i grandorgue; apt-cache policy grandorgue
+cmp ~/GrandOrgueConfig ~/GrandOrgueConfig.last; cat ~/GrandOrgueConfig
+ls -la ~/GrandOrgue ~/GrandOrgueData ~/GrandOrgueData.20180118 ~/GrandOrgueCache ~/.config/GrandOrgue
+diff ~/GrandOrgueConfig ~/GrandOrgueConfig.last; head -c 1500 ~/velesovo4.organ; grep -a ... ~/velesovo4.organ (conteggi)
+du -sh ~/000*; free -m; nproc; lscpu; ls -la ~/GrandOrgue/Settings
+grep -a ... velesovo4.organ | ... > /tmp/.x_none      # ⚠ SCRITTURA ACCIDENTALE, vedi §7
+grep -a ... velesovo4.organ | ... | awk '{ system("test -f ...") }'   # verifica esistenza WAV
+ls -la /tmp/.x_none; wc -l < /tmp/.x_none
+ip addr; ip route; ip neigh; cat /etc/network/interfaces; ls /etc/netplan
+ls -la /etc/NetworkManager/system-connections/; nmcli -t -f NAME,TYPE,DEVICE,AUTOCONNECT con show
+nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,connection.autoconnect con show "Wired connection 1"
+cat /etc/resolv.conf; cat /etc/hosts; ss -lunpt; ss -uanp
+grep -E ... ~/.config/rncbc.org/QjackCtl.conf; grep -rIhoE '192\.168\...' ~/.config ~/startup.sh ~/GrandOrgueConfig /etc/hosts
+xfconf-query -c xfce4-power-manager -lv            # prima senza DISPLAY (fallito)
+ls ~/.config/xfce4/xfconf/xfce4-perchannel-xml/; gsettings list-recursively apps.light-locker
+DISPLAY=:0 xset q; grep -v '^#' /etc/systemd/logind.conf; ls /etc/systemd/logind.conf.d; ls /etc/acpi/events; cat /etc/acpi/events/powerbtn
+export $(tr '\0' '\n' < /proc/<pid xfce4-session>/environ | grep DBUS_SESSION_BUS_ADDRESS|DISPLAY)
+xfconf-query -c xfce4-power-manager|xfce4-screensaver|xfce4-session -lv
+grep -vE '^#' /etc/acpi/powerbtn.sh; systemctl is-enabled sleep.target suspend.target hibernate.target
+ls -ld /var/log/journal /run/log/journal; journalctl --no-pager -n 200 | grep ...; journalctl --no-pager -p warning -b
+ls -la /var/log/syslog*; grep -iE ... /var/log/syslog
+dmesg | grep -iE ...; df -h; lsblk -o ...; grep -v '^#' /etc/fstab; which btrfs; btrfs device stats / (negato)
+which smartctl; ls -la /dev/sda; cat /sys/block/sda/device/model /sys/block/sda/device/vendor
+ls -la /var/lib/apt/lists/; apt list --upgradable (cache locale, nessun download)
+grep -rhv '^#' /etc/apt/sources.list /etc/apt/sources.list.d/; cat /etc/apt/apt.conf.d/20auto-upgrades
+dpkg -l openssh-server; ls -la /var/lib/dpkg/info/openssh-server.list; grep ' install \| upgrade ' /var/log/dpkg.log | tail -5
+grep -Ei '^(PermitRootLogin|PasswordAuthentication|Port)' /etc/ssh/sshd_config; systemctl is-enabled ssh
+ls -la ~/.ssh /etc/NetworkManager/system-connections/ ~/Release.key ~/.bash_history
+systemctl list-timers --all; ls -la /var/log/unattended-upgrades/; tail /var/log/unattended-upgrades/unattended-upgrades.log
+crontab -l; ls /etc/cron.d /etc/cron.daily; ls /usr/local/bin /opt; grep -rIl ... ~/Desktop /usr/local/bin
+ls -la /var/run/reboot-required; hostnamectl
+zcat /var/log/unattended-upgrades/unattended-upgrades.log.1.gz .log.5.gz
+```
+Nessun traffico verso internet. `apt list` usa solo la cache locale e nessun ping è partito verso l'esterno. Nessun servizio avviato, fermato o riavviato. Nessun pacchetto installato.
+
+## 7. Scrittura accidentale da dichiarare
+
+In un comando di verifica dei WAV ho lasciato per errore una redirezione `> /tmp/.x_none`. Ha **creato un file** sul PC organo:
+`/tmp/.x_none`, 136 685 byte, 2965 righe, proprietario `grandorgue`, ore 13:04. Contiene solo l'elenco dei percorsi WAV di velesovo4, senza dati sensibili. **Non l'ho cancellato**, per non fare un'altra modifica. Si può rimuovere con `rm /tmp/.x_none`; in ogni caso `/tmp` viene svuotata al prossimo riavvio.
