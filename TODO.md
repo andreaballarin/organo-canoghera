@@ -9,9 +9,11 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 
 ## Nuovi progetti
 
-- [ ] **Manuale di istruzioni** (Markdown → PDF da stampare). Due parti:
-  - guida rapida per l'organista: accensione, cosa vuol dire ogni finestra o avviso, cuffie, cosa fare se non suona;
-  - manuale tecnico: architettura (master ↔ PC organo), `startup.sh`, file di configurazione, backup e ripristino, log.
+- [x] **Documentazione per l'organista** (24/10): `docs/organista/guida_rapida` (2 pagine) e `manuale_organista` (8 pagine), in Markdown e PDF (`python strumenti/md2pdf.py ingresso.md uscita.pdf`).
+  - [ ] Da completare sulla copia stampata: tecnico e telefono, dove si accende il computer dell'impianto audio, come si regola il volume, quali pistoni richiamano le combinazioni.
+  - [ ] Da verificare in chiesa: sequenza di avvio con il master vero, presa frontale delle cuffie.
+  - [ ] Da aggiornare quando sarà pronta la dashboard (oggi dopo "ORGANO PRONTO" si vede la finestra di GrandOrgue).
+- [ ] **Manuale tecnico**: architettura (master ↔ PC organo), `startup.sh`, splash, file di configurazione, backup e ripristino, log.
 - [ ] **Dashboard per l'organista sullo schermo del PC organo**: vedi `piano_dashboard.md`.
 
 ## Prova in chiesa con il master vero
