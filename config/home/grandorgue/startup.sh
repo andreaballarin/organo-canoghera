@@ -73,6 +73,65 @@ attendi_master() {
 attendi_master | zenity --progress --pulsate --auto-close --no-cancel --width=420 \
     --title="Organo" --text="Avvio dell'organo…"
 
+# --- Cuffie e collegamenti ---------------------------------------------------
+# Le cuffie vanno nella presa verde sul retro: la scheda ne rileva l'inserimento
+# (la presa frontale no). Con le cuffie inserite l'impianto della chiesa va in muto.
+SCHEDA=Generic
+PRESA_CUFFIE="Line Out Front Jack"
+
+cuffie_inserite() {
+    amixer -c $SCHEDA cget "iface=CARD,name=$PRESA_CUFFIE" 2>/dev/null | grep -q ': values=on'
+}
+
+# Uscita cuffie: alsa_out compensa la differenza fra l'orologio del master e quello della scheda
+avvia_alsa_out() {
+    b=$(jack_bufsize 2>/dev/null | sed -n 's/^buffer size = \([0-9]*\).*/\1/p')
+    [ -n "$b" ] || return
+    log "avvio uscita cuffie (alsa_out, periodo $b)"
+    alsa_out -j cuffie -d hw:$SCHEDA -c 2 -r 48000 -p $b -n 6 -t $((b * 3)) -m $((b * 2)) \
+        >>"$LOGDIR/cuffie.log" 2>&1 9>&- &
+}
+
+# Ogni 2 secondi: uscita cuffie attiva, GrandOrgue collegato a cuffie e master,
+# master in muto finché le cuffie sono inserite. Ricollega anche dopo un riavvio del master.
+sorveglianza() {
+    stato=""
+    avviso=""
+    trap '[ -n "$avviso" ] && kill $avviso; exit 0' TERM
+    while :; do
+        pgrep -u "$(id -u)" -x alsa_out >/dev/null || avvia_alsa_out
+        if cuffie_inserite; then nuovo=inserite; else nuovo=staccate; fi
+        if [ "$nuovo" != "$stato" ]; then
+            stato=$nuovo
+            log "cuffie $stato"
+            [ -n "$avviso" ] && kill $avviso 2>/dev/null
+            avviso=""
+            if [ $stato = inserite ]; then
+                zenity --warning --no-wrap --title="Organo" \
+                    --text="CUFFIE INSERITE\n\nL'impianto della chiesa è in muto.\nStaccare le cuffie per riattivarlo." 9>&- &
+                avviso=$!
+            else
+                notify-send "Organo" "Cuffie staccate: impianto della chiesa attivo" 9>&-
+            fi
+        fi
+        coppie=$(jack_lsp -c 2>/dev/null | awk '/^[^ ]/ { p = $0; next } { sub(/^ +/, ""); print p "|" $0 }')
+        for i in 0 1 2 3; do
+            go="GrandOrgue:outport $i"
+            rete="system:playback_$((i + 1))"
+            cuffia="cuffie:playback_$((i % 2 + 1))"   # 4 canali mixati in stereo
+            echo "$coppie" | grep -qxF "$go|$cuffia" || jack_connect "$go" "$cuffia" 2>/dev/null
+            if [ $stato = inserite ]; then
+                echo "$coppie" | grep -qxF "$go|$rete" && jack_disconnect "$go" "$rete"
+            else
+                echo "$coppie" | grep -qxF "$go|$rete" || jack_connect "$go" "$rete" 2>/dev/null
+            fi
+        done
+        sleep 2
+    done
+}
+sorveglianza &
+SORVEGLIANZA=$!
+
 # Chiusura normale (codice 0) = l'organista ha chiuso GrandOrgue: non lo riapre.
 # Crash = lo riavvia, al massimo MAX_RIAVVII volte.
 riavvii=0
@@ -90,3 +149,6 @@ while :; do
     fi
     sleep 3
 done
+
+kill $SORVEGLIANZA 2>/dev/null
+pkill -u "$(id -u)" -x alsa_out
