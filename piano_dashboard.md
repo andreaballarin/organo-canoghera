@@ -1,6 +1,6 @@
 # Piano — Console di controllo per l'organista
 
-Stato: **bozza da discutere** (2026-10-24). Niente è ancora realizzato.
+Stato: **bozza con le prime decisioni prese** (2026-10-24, vedi §10). Niente è ancora realizzato.
 
 ## 1. Obiettivo
 
@@ -102,41 +102,44 @@ Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console*
 
 ## 6. Schermata
 
-### 6.1 Dove metterla
+### 6.1 Dove metterla (deciso)
 
-| Opzione | Come | Pro | Contro |
-|---|---|---|---|
-| **A. Stesso monitor** (consigliata per iniziare) | GrandOrgue in alto a sinistra (circa 1484×676); dashboard nella **fascia in basso** (1920×circa 380) e nella **colonna a destra** (circa 430×676) | nessun hardware in più | spazio limitato, lo spettro va ridotto |
-| B. Secondo monitor | dashboard a schermo intero su HDMI-1 o VGA-0 | spazio, leggibilità | un monitor da posizionare in chiesa |
-| C. Dashboard a schermo intero, GrandOrgue dietro | | massima leggibilità | **sconsigliata**: 14 registri si comandano solo dalla finestra di GrandOrgue |
+**Un solo monitor, dashboard a schermo intero.** L'organista non usa mai la finestra di GrandOrgue: GrandOrgue resta in esecuzione dietro la dashboard. In fase 1 si valuta se ridurlo a icona.
 
-### 6.2 Schizzo dell'opzione A
+Conseguenze da gestire:
+- **Registri senza comando MIDI:** i 14 registri, le 2 unioni e i 2 tremoli che si comandano solo dallo schermo (audit registri §6.2) **non sono raggiungibili durante la messa**, se non dentro le combinazioni. Va accettato, oppure si assegnano loro comandi MIDI se la console ha pulsanti liberi.
+- **Finestre di GrandOrgue nascoste:** gli errori di GrandOrgue (per esempio "wants a different samples per buffer", visto il 24/10) e le impostazioni audio comparirebbero dietro la dashboard. La dashboard deve **rilevare le finestre di GrandOrgue diverse da quella principale** (`xwininfo`/`wmctrl`) e mostrarle come allarme critico, con il testo se si riesce a leggerlo.
+- **Altre finestre di sistema** (aggiornamenti, zenity di `startup.sh`): il notificatore degli aggiornamenti va disattivato; gli avvisi di `startup.sh` passano nella dashboard.
+- **Niente mouse:** la dashboard è **solo da leggere**, senza elementi cliccabili.
+
+**Caratteri grandi:** l'organista è vicino allo schermo, ma si usano comunque caratteri grandi. Stato generale circa 60–72 px, registri circa 32–36 px, dettagli almeno 22 px. Da tarare sul monitor da 27".
+
+### 6.2 Schizzo (1920×1080, a schermo intero)
 
 ```
-┌──────────────────────────────────────────────────────────┬─────────────────────┐
-│                                                          │ ● ORGANO PRONTO     │
-│                                                          │  velesovo4 · rete   │
-│                 finestra GrandOrgue                      │  master: 2 h 14 min │
-│                 (registri, tastiere)                     │                     │
-│                                                          │ AUDIO  ▮▮▮▮▮▮▯▯ L   │
-│                                                          │        ▮▮▮▮▮▯▯▯ R   │
-│                                                          │  picco −6 dB  CLIP 0│
-│                                                          │                     │
-│                                                          │ CUFFIE  —           │
-│                                                          │ MIDI  III II I P    │
-│                                                          │       ●   ●  ●  ○   │
-├──────────────────────────────────────────────────────────┴─────────────────────┤
-│ P  Subbas16 Octavbas8 │ I  Principal8 Rohrfloet8 Octav2 │ II Gedackt8 KleinG.4 │
-│ III Voix céleste Aeoline │ Unioni: I/P II/I │ Trem: — │ Comb.: 3 ◄ ►            │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ ✓ 15:02 master collegato   ✓ 15:03 organo caricato   ⚠ 15:40 3 xrun in 1 min   │
-└───────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│  ●  ORGANO PRONTO                                velesovo4 · rete · 15:47         │  ← stato
+├──────────────────────────────────────────────────────────────────────────────────┤
+│  PEDALE   Subbas 16'   Octavbas 8'                                               │
+│  I        Principal 8'   Rohrflöte 8'   Octav 2'   Spitzflöte 4'                 │  ← registri
+│  II       Gedackt 8'   Klein Gedackt 4'   Waldflöte 2'          ▣ espr. 98%       │
+│  III      Voix céleste 8'   Aeoline 8'   Traversflöte 4'        ▣ espr. 99%       │
+│  UNIONI   I/P   II/I   III/I        TREMOLI  —           COMBINAZIONE  3          │
+├─────────────────────────────────────────┬────────────────────────────────────────┤
+│  SPETTRO                                │  LIVELLI        L ▮▮▮▮▮▮▮▮▯▯  −6 dB     │
+│  ▁▂▃▅▆▇▇▆▅▅▄▃▃▂▂▁▁▁▁ (bande a 1/3 ott.) │                 R ▮▮▮▮▮▮▮▯▯▯  −8 dB     │
+│  20 Hz        200 Hz       2 kHz   20k  │  CLIP 0   CUFFIE —   MIDI  III II I P  │
+│                                         │                         ●   ●  ●  ○    │
+├─────────────────────────────────────────┴────────────────────────────────────────┤
+│  ✓ 15:02 master collegato    ✓ 15:03 organo caricato    ⚠ 15:40 3 xrun in 1 min  │  ← eventi
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **In alto a destra:** stato generale, con un solo colore e una sola frase (verde "ORGANO PRONTO", giallo "ATTENZIONE: …", rosso "PROBLEMA: …").
-- **Fascia centrale:** registri accesi per divisione, unioni, tremoli, combinazione corrente. È la parte musicale.
+- **In alto:** stato generale, con un solo colore e una sola frase (verde "ORGANO PRONTO", giallo "ATTENZIONE: …", rosso "PROBLEMA: …"), più organo, modalità e ora.
+- **Centro (la parte più grande):** registri accesi per divisione, con nomi leggibili; posizione delle casse espressive, unioni, tremoli, combinazione corrente. È la parte musicale.
+- **Spettro e livelli: sempre visibili** (deciso). Lo spettro ha circa 30 bande a terzi d'ottava.
 - **Riga in basso:** gli ultimi eventi con orario e livello.
-- **Spettro:** a comando (pulsante o area cliccabile), non sempre visibile.
+- **Durante il caricamento** la zona dei registri mostra la barra di avanzamento; **in attesa del master** mostra il messaggio e cosa controllare.
 
 ### 6.3 Livelli di allarme
 
@@ -146,6 +149,7 @@ Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console*
 | Master perso durante l'esecuzione | critico | porte `system:` sparite | |
 | Organo in caricamento | informazione (con %) | `/proc` | |
 | GrandOrgue in crash o riavviato | critico → informazione dopo il riavvio | log | |
+| Finestra di GrandOrgue aperta dietro la dashboard (errore, impostazioni) | critico | elenco finestre X | |
 | xrun | attenzione se >2 al minuto, critico se >10 | log jackd | |
 | Clip in uscita | attenzione | organo-meter | |
 | Cuffie inserite (impianto muto) | **attenzione fissa** | amixer | |
@@ -159,17 +163,18 @@ Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console*
 - **Budget:** dashboard intera **< 5% di CPU** in media; nessun thread realtime tranne la callback minima di `organo-meter`, che fa solo massimo e somma dei quadrati, mai FFT.
 - **Priorità:** raccoglitore e interfaccia con `nice 15`. `organo-meter` registrato in JACK ma con la FFT in un thread normale.
 - **Verifica a ogni fase:** conteggio degli xrun in 10 minuti, **con e senza dashboard**, con organo fermo e con un accordo pieno tenuto. Si accetta solo se la differenza è zero.
-- **Spegnimento automatico:** se gli xrun aumentano mentre lo spettro è attivo, lo spettro si spegne e compare un avviso informativo.
+- **Spettro sempre visibile, ma economico:** FFT nel client C, fuori dalla callback realtime, a circa 10–15 aggiornamenti al secondo; 30 bande a terzi d'ottava (somme sullo spettro, niente disegno di migliaia di punti); disegno cairo solo delle barre cambiate.
+- **Riduzione automatica:** se gli xrun aumentano, lo spettro dimezza la frequenza di aggiornamento e, al limite, si congela con la scritta "spettro in pausa". Lo stato e i registri restano sempre aggiornati.
 
 ## 8. Fasi
 
 | Fase | Contenuto | Fatto quando |
 |---|---|---|
-| **0. Decisioni e prove** | layout (A/B), prova della §5 (invio MIDI di GrandOrgue), budget misurato a vuoto | decisioni scritte qui; prova §5 riuscita o ripiego scelto |
-| **1. Stato del sistema** | modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
-| **2. Registri e MIDI** | pannello dei registri accesi, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
-| **3. Audio** | `organo-meter` in C: livelli e clip; poi spettro a comando | livelli coerenti con l'ascolto; xrun invariati |
-| **4. Strumenti per l'organista** | **prova prima della messa** guidata (premi un tasto per manuale, la pedaliera, le casse espressive: spunta verde); riepilogo dopo la messa (xrun, allarmi, durata); modalità concerto (solo stato e registri) | prova eseguibile dall'organista senza aiuto |
+| **0. Prove** | prova della §5 (invio MIDI di GrandOrgue); budget misurato a vuoto; prova dei caratteri a schermo intero sul monitor | prova §5 riuscita o ripiego scelto |
+| **1. Stato del sistema** | dashboard a schermo intero; modalità, master, organo e caricamento %, JACK e xrun, CPU/RAM/temp, cuffie, dispositivi MIDI, finestre di GrandOrgue nascoste, barra eventi; `startup.sh` scrive il file di stato e lancia la dashboard; gli avvisi zenity passano nella dashboard (zenity resta come ripiego se la dashboard non gira) | avvio a freddo con e senza master: ogni stato si vede correttamente; xrun invariati |
+| **2. Registri e MIDI** | pannello dei registri accesi con nomi leggibili, casse espressive, combinazione corrente, attività per tastiera, note bloccate, "comando senza effetto" | ogni placchetta e pistone si riflette sullo schermo entro 0,5 s |
+| **3. Audio** | `organo-meter` in C: livelli e clip, poi spettro sempre visibile con riduzione automatica | livelli coerenti con l'ascolto; xrun invariati con lo spettro attivo |
+| **4. Strumenti per l'organista** | **prova prima della messa** (premi un tasto per manuale, la pedaliera, le casse espressive: spunta verde), avviata da sola all'avvio o da un pistone, perché non c'è mouse; riepilogo dopo la messa (xrun, allarmi, durata) | prova eseguibile dall'organista senza aiuto |
 | 5. Migrazione | passaggio al nuovo sistema (Xubuntu 24.04, GrandOrgue 3.x) | stesso comportamento sul nuovo sistema |
 
 ## 9. Fuori dal perimetro (per ora)
@@ -178,20 +183,27 @@ Se non funziona, il ripiego è **ricostruire lo stato dai comandi della console*
 - Numero di voci attive (non esposto da GrandOrgue 0.3.1), spettrogramma, correlazione di fase.
 - Registrazione audio della messa.
 
-## 10. Decisioni da prendere
+## 10. Decisioni
 
-1. **Layout:** A (stesso monitor) o B (secondo monitor)?
-2. **Cosa vede l'organista sempre** e cosa solo a richiesta: lo spettro è davvero utile in messa?
-3. **Lingua e termini:** "registri" o nomi dei registri? Nomi originali o leggibili (vedi audit registri §6.4)?
-4. **Dimensione del testo:** a che distanza dallo schermo sta l'organista?
-5. **Dove si clicca:** l'organista usa il mouse durante la messa? Lo schermo è touch?
-6. **Chi lo usa:** solo un organista o più persone (sostituti)? Cambia quanto deve essere autoesplicativa.
+Prese il 2026-10-24:
+
+1. **Un solo monitor, dashboard a schermo intero.** L'organista non tocca mai GrandOrgue (§6.1).
+2. **Spettro sempre visibile durante la messa** (§6.2, §7).
+3. **Caratteri grandi:** l'organista è abbastanza vicino, ma il testo resta grande (§6.1).
+
+Ancora da prendere:
+
+4. **Registri senza comando MIDI** (14 registri, 2 unioni, 2 tremoli): si accetta che durante la messa siano raggiungibili solo con le combinazioni, o si assegnano comandi MIDI?
+5. **Nomi dei registri sulla dashboard:** leggibili ("Rohrflöte 8'") o come in GrandOrgue ("Rohrfloet8")? Vale anche per il file `.organ` (audit registri §6.4).
+6. **Prova prima della messa:** parte da sola all'avvio o da un pistone?
+7. **Chi lo usa:** solo un organista o più persone (sostituti)? Cambia quanto deve essere autoesplicativa.
 
 ## 11. Rischi
 
 | Rischio | Mitigazione |
 |---|---|
-| La dashboard rovina l'audio | budget misurato a ogni fase, priorità bassa, spettro solo a comando e spento automaticamente |
+| La dashboard rovina l'audio | budget misurato a ogni fase, priorità bassa, spettro economico con riduzione automatica |
+| Errori di GrandOrgue invisibili dietro la dashboard | rilevamento delle finestre di GrandOrgue (§6.1) come allarme critico |
 | La dashboard mostra uno stato sbagliato (per esempio un registro creduto acceso) | fonte esatta (§5) o, col ripiego, segnalare chiaramente "stato stimato" |
 | Distrazione dell'organista | niente animazioni inutili, un solo colore di stato, niente finestre a comparsa |
 | Lavoro buttato con la reinstallazione | tecnologie portabili (Python 3, GTK 3, MIDI ALSA) |
