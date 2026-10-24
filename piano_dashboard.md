@@ -29,7 +29,7 @@ Regole di progetto:
 | Schermo | 1 monitor 1920×1080 su HDMI-0; **HDMI-1 e VGA-0 libere** | `xrandr` |
 | Finestra GrandOrgue | circa 1484×676, va lasciata accessibile: **14 registri si comandano solo dallo schermo** | screenshot, audit registri §6.2 |
 | Software disponibile | Python 3.5 con GTK 3.18 + cairo, psutil, `aseqdump`, `jack_cpu_load`, `sensors` (k10temp), gcc/make | controllo del 24/10 |
-| Software mancante | numpy, header di sviluppo JACK (`libjack-jackd2-dev`), da installare solo per §6.3 | idem |
+| Software mancante | numpy, header di sviluppo JACK (`libjack-jackd2-dev`), da installare solo per la fase 3 (livelli e spettro) | idem |
 | Browser | Firefox 88: sconsigliato (pesante sulla GPU integrata, rischio per l'audio) | idem |
 
 ## 3. Cosa si può sapere davvero
