@@ -13,7 +13,7 @@
 2. I suoni vengono da raccolte **commerciali per Hauptwerk** (Sonus Paradisi: Litomyšl, Prague Baroque) più altre tre non identificate con certezza. Le licenze vanno verificate (§3).
 3. **Gli ultimi 5 tasti in alto di ogni manuale (G#6–C7) e gli ultimi 2 della pedaliera (F#4–G4) non suonano**: i campioni coprono solo 56 e 30 note.
 4. **14 registri, 2 unioni e 2 tremoli non hanno un comando MIDI**: si attivano solo col mouse sullo schermo o con le combinazioni. C'è inoltre **un conflitto MIDI**: una placchetta comanda due registri.
-5. Combinazioni: sono usate **4 memorie del sequencer** (registrazione progressiva da 4 a 14 registri), richiamabili da 4 pistoni più "annulla" (GC).
+5. Combinazioni: sono usate **4 memorie del sequencer** (registrazione progressiva da 4 a 14 registri). Con ogni probabilità si richiamano da 4 pistoni, più un pistone "annulla" (GC).
 
 ---
 
@@ -83,7 +83,7 @@ GrandOrgue accetta questi comandi da **qualsiasi dispositivo MIDI** (campo dispo
 | Placchette registri, unioni, tremoli | **4** e **6** | una nota per comando (note 39–99, elenco completo nell'allegato A) |
 | Cassa espressiva Swell | 4 | CC1 |
 | Cassa espressiva Choir | 1 | CC2 |
-| Pistoni combinazioni | **11** | nota 52 = annulla tutto (GC); note 53–56 = memorie 1–4 |
+| Pistoni combinazioni | **11** | nota 52 = annulla tutto (`SetterGC`); note 53–56 = pulsanti `SetterL0`–`L3`, cioè le prime 4 posizioni del banco corrente: **con il banco iniziale sono le memorie 1–4** (dedotto, da verificare alla console) |
 
 Nella configurazione globale di GrandOrgue (`GrandOrgueConfig`, sezioni `[Setter004]`, `[Setter007]`–`[Setter010]`) c'è inoltre una **seconda mappatura dei pistoni**, del 2016: canale 1, note 52–56, solo dal dispositivo `USB MIDI Interface 20:0`. Se quel dispositivo prende un altro numero ALSA smette di funzionare (audit P3); se invece funziona, ogni pistone viene comandato da due mappature.
 
@@ -125,7 +125,7 @@ I manuali sono mappati su altri canali (pedaliera 2, Great 8, Swell 4, Choir 9) 
 
 ## 7. Combinazioni memorizzate
 
-Sequencer di velesovo4: **4 memorie usate su 1000**, richiamate dai pistoni sul canale 11 (§5).
+Sequencer di velesovo4: **4 memorie usate su 1000**, probabilmente richiamate dai pistoni sul canale 11 (§5).
 
 | Memoria | Registri | Contenuto |
 |---|---|---|
