@@ -6,6 +6,8 @@
 ORGANO=/home/grandorgue/velesovo4.organ
 LOGDIR=/home/grandorgue/.log/organo
 SPLASH=/home/grandorgue/organo/splash.py
+INTRO=/home/grandorgue/organo/intro.py
+SUONA_INTRO=1         # 1 = mini intro appena l'organo è pronto (solo al primo avvio), 0 = no
 ATTESA_AVVISO=120     # secondi di attesa del master prima di mostrare i suggerimenti
 MAX_RIAVVII=5         # riavvii automatici di GrandOrgue dopo un crash
 # Solo per le prove: ORGANO_JACKD="jackd -R -d dummy -r 48000 -p 256 -C 0 -P 4" startup.sh
@@ -177,6 +179,9 @@ while :; do
     log "avvio GrandOrgue $ORGANO"
     stato fase=organo "riavvii=$riavvii"
     [ $riavvii -gt 0 ] && avvia_splash
+    # L'intro aspetta da sola che GrandOrgue abbia finito di caricare
+    [ $riavvii -eq 0 ] && [ "$SUONA_INTRO" = 1 ] && \
+        nice -n 15 python3 "$INTRO" >>"$LOGDIR/splash.log" 2>&1 9>&- &
     GrandOrgue "$ORGANO"
     rc=$?
     log "GrandOrgue terminato con codice $rc"
