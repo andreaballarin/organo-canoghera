@@ -172,7 +172,8 @@ Pulsanti **alti almeno 110 px**, testo 36–44 px, colori della dashboard: rosso
 
 ### Categorie (decise il 25/10)
 
-- **Le categorie sono i momenti della celebrazione:** Ingresso, Offertorio, Comunione, Meditazione, Uscita, Esequie. Ognuna ha un colore. L'elenco si può cambiare in un solo punto del codice.
+- **Le categorie sono i momenti della celebrazione:** Ingresso, Offertorio, Comunione, Meditazione, Uscita, Esequie, **confermate così** il 25/10. Ognuna ha un colore. L'elenco si può cambiare in un solo punto del codice.
+- **Avvio da remoto** (telefono, pagina web): **non serve per ora**, quindi è fuori dal perimetro. Si fa tutto dal computer dell'organo.
 - **Ogni registrazione nuova è "da ordinare".** L'organista le dà un nome e una categoria con i pulsanti **Nome** e **Categoria**. Categoria apre una scelta a pulsanti grandi, al posto dell'elenco e non in una finestra a comparsa.
 - **Nell'elenco dell'organista** ogni brano mostra la categoria come etichetta colorata. Il pulsante "Mostra: …" filtra per categoria o per "da ordinare".
 - **Dove si salvano:** accanto a ogni `brano.mid` c'è un piccolo `brano.json` con titolo, categoria, data e durata. Rinominare o cambiare categoria non tocca mai il file MIDI.
