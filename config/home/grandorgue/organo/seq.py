@@ -61,9 +61,12 @@ class Porta:
 
     def __init__(self, nome):
         self.persi = 0                  # volte in cui la coda in ingresso è traboccata
+        self._da_parte = []             # eventi letti mentre si aspettava di poter inviare
         self._h = ctypes.c_void_p()
         _ok(_lib.snd_seq_open(ctypes.byref(self._h), b"default", 3, 1), "snd_seq_open")   # duplex, non bloccante
         _lib.snd_seq_set_client_name(self._h, nome.encode())
+        _lib.snd_seq_set_client_pool_output(self._h, ctypes.c_size_t(2000))   # spazio per le raffiche
+        _lib.snd_seq_set_client_pool_input(self._h, ctypes.c_size_t(2000))
         self.porta = _ok(_lib.snd_seq_create_simple_port(self._h, nome.encode(), _CAPACITA, _TIPO), "porta")
         self.client = _ok(_lib.snd_seq_client_id(self._h), "client")
         n = _lib.snd_seq_poll_descriptors_count(self._h, select.POLLIN)
@@ -87,7 +90,18 @@ class Porta:
         ev.queue = _DIRETTO
         ev.source.port = self.porta
         ev.dest.client, ev.dest.port = _ABBONATI, _SCONOSCIUTO
-        _ok(_lib.snd_seq_event_output_direct(self._h, ctypes.byref(ev)), "invio")
+        # Una raffica (es. i rilasci di tutte le note) può esaurire la memoria del client: gli
+        # eventi restano a carico di chi li manda finché il destinatario non li legge, e se la
+        # porta ascolta anche Midi Through le copie di ritorno restano nella nostra coda in
+        # ingresso. Mentre si aspetta, quindi, si legge l'ingresso e lo si tiene da parte.
+        fine = time.monotonic() + 2.0
+        while True:
+            rc = _lib.snd_seq_event_output_direct(self._h, ctypes.byref(ev))
+            if rc != -errno.EAGAIN or time.monotonic() > fine:
+                break
+            self._da_parte.extend(self._leggi_coda())
+            time.sleep(0.001)
+        _ok(rc, "invio")
 
     def nota(self, canale, nota, velocity):
         ev = _Evento(type=NOTEON)
@@ -101,8 +115,12 @@ class Porta:
 
     def ricevi(self, attesa=0.0):
         """Tutti gli eventi di nota e controller arrivati, aspettando al massimo `attesa` secondi il primo."""
-        if attesa > 0:
+        if attesa > 0 and not self._da_parte:
             self._poll.poll(int(attesa * 1000))
+        out, self._da_parte = self._da_parte, []
+        return out + self._leggi_coda()
+
+    def _leggi_coda(self):
         out = []
         p = ctypes.POINTER(_Evento)()
         while True:
