@@ -165,13 +165,19 @@ def disegna(widget, cr):
     return False
 
 
-finestra = Gtk.Window(title="Prova console organista")
-finestra.connect("destroy", Gtk.main_quit)
-finestra.connect("key-press-event", lambda w, e: e.keyval == 0xff1b and Gtk.main_quit())
-area = Gtk.DrawingArea()
-area.connect("draw", disegna)
-finestra.add(area)
-finestra.fullscreen()
-finestra.show_all()
-GLib.timeout_add_seconds(300, Gtk.main_quit)
-Gtk.main()
+def mostra(funzione, titolo="Prova console organista"):
+    """Finestra a schermo intero che disegna con `funzione`; si chiude con Esc o dopo 5 minuti."""
+    finestra = Gtk.Window(title=titolo)
+    finestra.connect("destroy", Gtk.main_quit)
+    finestra.connect("key-press-event", lambda w, e: e.keyval == 0xff1b and Gtk.main_quit())
+    area = Gtk.DrawingArea()
+    area.connect("draw", funzione)
+    finestra.add(area)
+    finestra.fullscreen()
+    finestra.show_all()
+    GLib.timeout_add_seconds(300, Gtk.main_quit)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    mostra(disegna)
