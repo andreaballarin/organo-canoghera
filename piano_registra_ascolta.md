@@ -1,5 +1,7 @@
 # Piano — "Registra e ascolta": registrazioni MIDI dell'organista e riproduzione
 
+Autore: **Andrea Ballarin**
+
 Stato: **piano approvato** (2026-10-25). **Passo 0 superato** il 25/10 (risultati sotto). Prossimo passo: 1, la fase 2 della dashboard.
 
 ## Risultati del passo 0 (25/10, istanza di prova `fase0`, JACK `dummy`)
