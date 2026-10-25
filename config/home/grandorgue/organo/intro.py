@@ -6,11 +6,11 @@
 # Lanciato da startup.sh solo al primo avvio (non dopo un crash).
 # Python 3.5 (niente f-string).
 import os
-import struct
 import subprocess
 import sys
 import time
 
+import midi_file
 from splash import (FINESTRA_CARICAMENTO, FINESTRE_ERRORE, STABILE, STATO, caricamento,
                     finestre_grandorgue, log, pid_grandorgue, porte_jack)
 
@@ -50,26 +50,6 @@ def eventi():
     return sorted(ev, key=lambda e: e[0])
 
 
-def file_midi(ev):
-    """File MIDI standard (formato 0): 480 tick per semiminima a 120 bpm = 960 tick al secondo."""
-    def vlq(n):
-        out = [n & 0x7F]
-        n >>= 7
-        while n:
-            out.insert(0, (n & 0x7F) | 0x80)
-            n >>= 7
-        return bytes(out)
-
-    traccia, prima = b"", 0
-    for t, dati in ev:
-        tick = int(round(t * 960))
-        traccia += vlq(tick - prima) + dati
-        prima = tick
-    traccia += b"\x00\xff\x2f\x00"
-    return (b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) +
-            b"MTrk" + struct.pack(">I", len(traccia)) + traccia)
-
-
 def attendi_pronto():
     """True quando l'organo è pronto e stabile, False se compare un errore o passa troppo tempo."""
     inizio, ok_da = time.time(), None
@@ -99,7 +79,7 @@ if __name__ == "__main__":
     time.sleep(RITARDO)
     percorso = os.path.join(os.path.dirname(STATO), "intro.mid")
     with open(percorso, "wb") as f:
-        f.write(file_midi(eventi()))
+        f.write(midi_file.scrivi(eventi()))
     log("intro: suono")
     subprocess.call(["aplaymidi", "-p", PORTA, percorso])
     log("intro: finita")

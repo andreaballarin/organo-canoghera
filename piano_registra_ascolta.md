@@ -1,6 +1,32 @@
 # Piano — "Registra e ascolta": registrazioni MIDI dell'organista e riproduzione
 
-Stato: **piano approvato** (2026-10-25). Niente è ancora realizzato. Si parte dal passo 0 (prove del ciclo MIDI).
+Stato: **piano approvato** (2026-10-25). **Passo 0 superato** il 25/10 (risultati sotto). Prossimo passo: 1, la fase 2 della dashboard.
+
+## Risultati del passo 0 (25/10, istanza di prova `fase0`, JACK `dummy`)
+
+Strumenti:
+- `strumenti/prova_ciclo_midi.py`, le prove;
+- `organo/seq.py`, accesso diretto al sequencer ALSA con ctypes, niente da installare;
+- `organo/midi_file.py`, lettura e scrittura dei file MIDI;
+- `strumenti/aggiungi-comandi-servizio.awk`, i comandi del canale 15.
+
+Il `.cmb` di prova si ottiene da quello vero con i due script awk.
+
+| Prova | Esito |
+|---|---|
+| (a) Canale 15 → conferma sul 16 | **142/142**: tutti i 69 interruttori accesi e spenti, e le 2 casse. Conferma in media in **2,9 ms**, al massimo 21,5 ms |
+| (b) Ripristino dello stato completo | **11/11**: dopo le memorie 1, 3 e 4, e da 3 stati a caso con 20 elementi più le casse, anche dopo la memoria 2. Confermato in **3–67 ms**, molto sotto il limite di 3 s |
+| (c) Sincronia di `arecordmidi` su console simulata e `Midi Through` | **superata**: gli eventi della console coincidono sulle due tracce (scarto 0,0 ms) e l'annuncio di Principal 8 arriva 1 ms dopo la placchetta, nell'ordine giusto |
+| (d) Registratore interno di GrandOrgue | **escluso.** Registra via MIDI (canale 14), ma il file è proprietario: temporizzazione SMPTE e 255 sysex. Nel `.cmb` non c'è nessun comando per scegliere e riprodurre un file, quindi il criterio 2 non è soddisfatto. Si usa la soluzione esterna |
+
+**Scoperta importante, le casse espressive:** GrandOrgue annuncia sempre **il valore ricevuto meno 1**; lo 0 resta 0. Vale anche per il pedale della console, ed è stato misurato su tutti i 128 valori. Di conseguenza:
+- per rimettere l'annuncio `a` si manda `a+1`;
+- in registrazione si salvano gli annunci e si convertono allo stesso modo;
+- la conferma confronta valori annunciati.
+
+Il valore 127 non viene mai annunciato: il massimo è 126.
+
+Da notare: **un elemento già nello stato richiesto non viene annunciato.** La conferma quindi si basa sullo stato tenuto dall'ascoltatore, che lo conosce dalla raffica iniziale, e non sull'attesa di un annuncio per ogni elemento.
 
 ## Contesto
 
