@@ -22,10 +22,12 @@ RITARDO = 1.0           # secondi dopo "pronto", mentre lo splash mostra ORGANO 
 GREAT, PEDALE, PISTONI = 7, 5, 11
 ANNULLA, MEMORIA_1 = 52, 53
 
-# Cadenza in Fa maggiore: (durata in secondi, note del Great, nota del pedale)
+# Cadenza in Fa maggiore, circa 10 secondi: (durata in secondi, note del Great, nota del pedale)
 CADENZA = [
     (1.4, [57, 60, 65, 69], 41),     # Fa
+    (1.4, [57, 62, 65, 69], 38),     # Re minore
     (1.4, [58, 62, 65, 70], 46),     # Si bemolle
+    (1.4, [58, 62, 67, 70], 43),     # Sol minore
     (1.4, [58, 60, 64, 67], 48),     # Do settima
     (3.0, [57, 60, 65, 69], 41),     # Fa
 ]
