@@ -2,16 +2,20 @@
 # Splash di avvio dell'organo: mostra a schermo intero i passi dell'avvio
 # (sistema audio, collegamento con l'impianto, caricamento dell'organo) e i
 # problemi in chiaro. Lanciato da startup.sh; si chiude da solo a organo pronto.
-# Solo lettura: non comanda né JACK né GrandOrgue.
+# Con --manuale (icona "Stato organo" sul desktop) resta aperto finché non si
+# preme "Chiudi". Solo lettura: non comanda né JACK né GrandOrgue, quindi si può
+# chiudere e riaprire in qualsiasi momento.
 # Python 3.5 + GTK 3.18 (niente f-string).
+import fcntl
 import math
 import os
 import subprocess
+import sys
 import time
 
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, Gdk
 
 # --- Impostazioni -------------------------------------------------------------
 CHIESA = "Santa Caterina · Ca' Noghera"
@@ -23,6 +27,8 @@ FINESTRE_ERRORE = ("Error", "Warning", "Midi & Audio Settings")
 FINESTRA_CARICAMENTO = "Loading sample set"
 CACHE = os.path.expanduser("~/GrandOrgueCache")
 STATO = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "organo", "stato")
+LOCK = os.path.join(os.path.dirname(STATO), "splash.lock")    # una sola finestra alla volta
+MANUALE = "--manuale" in sys.argv
 PRONTO_PER = 4          # secondi di "ORGANO PRONTO" prima di chiudere
 STABILE = 3             # secondi di condizioni "pronto" continue prima di crederci: GrandOrgue
                         # apre le porte audio circa 1 s prima di mostrare la finestra di caricamento
@@ -132,14 +138,17 @@ class Splash:
         self.ultimo_lento = 0
         self.porte = None
         self.titoli = []
+        self.pulsante = None        # (x, y, larghezza, altezza) di "Chiudi", calcolato da disegna
 
-        self.win = Gtk.Window(title="Avvio organo")
+        self.win = Gtk.Window(title="Stato organo" if MANUALE else "Avvio organo")
         self.win.set_keep_above(True)
         self.win.set_accept_focus(False)
         self.win.set_skip_taskbar_hint(True)
         self.win.connect("destroy", Gtk.main_quit)
         self.area = Gtk.DrawingArea()
         self.area.connect("draw", self.disegna)
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.area.connect("button-press-event", self.clic)
         self.win.add(self.area)
         self.win.fullscreen()
         self.win.show_all()
@@ -209,17 +218,22 @@ class Splash:
                      riquadro=(["Chiama il tecnico.",
                                 "Tra poco questa schermata si chiude e il tecnico vede il messaggio dell'organo."],
                                "Finestra dell'organo: " + ", ".join(errore)))
-            if t - self.errore_da > ERRORE_PER:
+            if t - self.errore_da > ERRORE_PER and not MANUALE:
                 Gtk.main_quit()
         elif go_ok:
-            m.update(titolo="ORGANO PRONTO", colore=VERDE)
+            m.update(titolo="ORGANO PRONTO", colore=VERDE,
+                     riquadro=(["Puoi suonare."], None) if MANUALE else None)
             if self.pronto_da is None:
                 self.pronto_da = t
                 log("organo pronto")
-            elif t - self.pronto_da > PRONTO_PER:
+            elif t - self.pronto_da > PRONTO_PER and not MANUALE:
                 Gtk.main_quit()
         elif fase == "chiuso":
-            Gtk.main_quit()
+            if not MANUALE:
+                Gtk.main_quit()
+            m.update(titolo="ORGANO CHIUSO", colore=GRIGIO,
+                     riquadro=(["La finestra dell'organo è stata chiusa.",
+                                "Per riaprirla: doppio clic su «Avvia organo» sul desktop."], None))
         elif fase == "errore_organo":
             m.update(titolo="L'ORGANO NON RIESCE A PARTIRE", colore=ROSSO,
                      riquadro=(["Spegni e riaccendi il computer dell'organo.",
@@ -259,6 +273,14 @@ class Splash:
             if stato == "corso":
                 cx, cy = self.centro_spinner(i)
                 self.area.queue_draw_area(cx - 30, cy - 30, 60, 60)
+        return True
+
+    def clic(self, widget, ev):
+        if self.pulsante:
+            x, y, larg, alt = self.pulsante
+            if x <= ev.x <= x + larg and y <= ev.y <= y + alt:
+                log("chiuso con il pulsante")
+                Gtk.main_quit()
         return True
 
     # --- Disegno --------------------------------------------------------------
@@ -350,11 +372,40 @@ class Splash:
                 self.testo(cr, 90, yy, nota, 24, TENUE)
             elif problema and TECNICO:
                 self.testo(cr, 90, yy, "Se non si risolve: chiama il tecnico — " + TECNICO, 26, TENUE)
+
+        # Pulsante "Chiudi" in basso a destra: chiude solo questa schermata, l'organo resta acceso
+        larg, alt = 260, 84
+        x, y = w - larg - 50, h - alt - 50
+        self.pulsante = (x, y, larg, alt)
+        cr.set_source_rgb(0.18, 0.20, 0.22)
+        cr.rectangle(x, y, larg, alt)
+        cr.fill()
+        cr.set_source_rgb(*TENUE)
+        cr.set_line_width(2)
+        cr.rectangle(x, y, larg, alt)
+        cr.stroke()
+        self.testo(cr, x + 62, y + 55, "Chiudi", 36, TESTO)
+        self.testo(cr, 50, h - 70, "Per riaprire questa schermata: icona «Stato organo» sul desktop.", 24, TENUE)
+        return False
+
+
+def unica_istanza():
+    """Tiene il lock per tutta la vita del processo; False se un'altra schermata è già aperta."""
+    global _lock
+    try:
+        os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+        _lock = open(LOCK, "w")
+        fcntl.flock(_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
         return False
 
 
 if __name__ == "__main__":
-    log("splash avviato")
+    if not unica_istanza():
+        log("schermata già aperta")
+        sys.exit(0)
+    log("splash avviato" + (" (manuale)" if MANUALE else ""))
     Splash()
     Gtk.main()
     log("splash chiuso")

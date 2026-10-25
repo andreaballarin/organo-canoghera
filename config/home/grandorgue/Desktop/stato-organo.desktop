@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Stato organo
+Comment=Mostra a schermo intero lo stato dell'organo (solo lettura: si può chiudere e riaprire quando si vuole)
+Exec=sh -c 'nice -n 15 python3 /home/grandorgue/organo/splash.py --manuale >>/home/grandorgue/.log/organo/splash.log 2>&1'
+Icon=dialog-information
+Terminal=false

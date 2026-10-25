@@ -50,6 +50,11 @@ I tre passi sono:
 2. **Collegamento con l'impianto audio**: il computer dell'organo cerca il computer dell'impianto audio.
 3. **Caricamento dell'organo**: i suoni vengono caricati; la percentuale e la barra mostrano a che punto è.
 
+La schermata si può chiudere e riaprire quando vuoi, senza conseguenze per l'organo:
+
+- per chiuderla premi **Chiudi** in basso a destra;
+- per riaprirla fai **doppio clic** sull'icona **Stato organo** sul desktop. Così aperta resta visibile finché non premi **Chiudi**, anche quando l'organo è pronto.
+
 In alto a sinistra c'è lo **stato**, in una frase e in un colore:
 
 | Colore | Significato |
