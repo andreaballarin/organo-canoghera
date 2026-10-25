@@ -6,6 +6,7 @@
 # preme "Chiudi". Solo lettura: non comanda né JACK né GrandOrgue, quindi si può
 # chiudere e riaprire in qualsiasi momento.
 # Python 3.5 + GTK 3.18 (niente f-string).
+# Autore: Andrea Ballarin
 import fcntl
 import math
 import os

@@ -5,6 +5,7 @@
 # console + annunci del canale 16 riscritti come comandi sul 15), cambia registrazione,
 # riproduce il brano e ripristina la registrazione di prima verificando le conferme.
 # Da lanciare sul PC dell'organo con JACK già avviato. Python 3.5.
+# Autore: Andrea Ballarin
 import os
 import signal
 import subprocess

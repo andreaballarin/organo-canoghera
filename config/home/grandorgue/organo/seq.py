@@ -2,6 +2,7 @@
 # una porta propria per mandare note e controller e per ricevere eventi con l'ora di arrivo
 # e la porta di provenienza. Usato da "Registra e ascolta" e dalle sue prove.
 # Python 3.5 (niente f-string).
+# Autore: Andrea Ballarin
 import ctypes
 import ctypes.util
 import errno

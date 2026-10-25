@@ -1,6 +1,7 @@
 # Lettura e scrittura di file MIDI standard, quanto basta per l'intro e per "Registra e ascolta".
 # Gli eventi sono coppie (secondi, byte MIDI); i meta-eventi (tranne il tempo) e i sysex si ignorano.
 # Python 3.5 (niente f-string).
+# Autore: Andrea Ballarin
 import struct
 
 TICK = 480              # tick per semiminima nei file scritti; a 120 bpm sono 960 tick al secondo

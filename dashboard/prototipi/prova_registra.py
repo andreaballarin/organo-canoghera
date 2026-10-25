@@ -4,6 +4,7 @@
 # Uso: prova_registra.py dashboard | pannello | categoria | registrazione | registra_dashboard |
 #                        riproduzione | semplice        (Esc per chiudere)
 # Python 3.5 + GTK 3.18 (niente f-string).
+# Autore: Andrea Ballarin
 import math
 import os
 import sys

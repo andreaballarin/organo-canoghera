@@ -5,6 +5,7 @@
 # interna "Midi Through", come farebbe la console.
 # Lanciato da startup.sh solo al primo avvio (non dopo un crash).
 # Python 3.5 (niente f-string).
+# Autore: Andrea Ballarin
 import os
 import subprocess
 import sys

@@ -2,6 +2,7 @@
 # Prova di caratteri e colori della console organista: schermata statica, dati finti.
 # Uso: prova_caratteri.py [normale|problema]   — si chiude con Esc o dopo 5 minuti.
 # Python 3.5 + GTK 3.18 (niente f-string).
+# Autore: Andrea Ballarin
 import math
 import sys
 import gi

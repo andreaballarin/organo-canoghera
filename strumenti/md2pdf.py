@@ -5,6 +5,8 @@ Uso: python strumenti/md2pdf.py INGRESSO.md USCITA.pdf
 Gestisce solo il Markdown usato in docs/organista: titoli, paragrafi, elenchi
 puntati e numerati (anche annidati), tabelle, citazioni, righe orizzontali,
 grassetto, corsivo e codice. Non serve installare nulla.
+
+Autore: Andrea Ballarin
 """
 import html
 import os

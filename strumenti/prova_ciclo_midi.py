@@ -4,6 +4,7 @@
 # 15 = comandi verso GrandOrgue, 16 = annunci di GrandOrgue (strumenti/aggiungi-*.awk).
 #   python3 prova_ciclo_midi.py [canali] [ripristino] [sincronia] [registratore_go]   (senza argomenti: tutte)
 # Python 3.5 (niente f-string).
+# Autore: Andrea Ballarin
 import os
 import random
 import signal
