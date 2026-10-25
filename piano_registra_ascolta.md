@@ -167,7 +167,28 @@ Pulsanti **alti almeno 110 px**, testo 36–44 px, colori della dashboard: rosso
   - **RINOMINA**: casella di testo grande, perché c'è una tastiera;
   - **ELIMINA**: chiede conferma.
 - **Nomi automatici:** "Registrazione N". La data mostrata viene dall'orologio di sistema, che all'avvio può essere sbagliato (audit P4, batteria CMOS). Il numero progressivo invece è sempre affidabile.
-- **Per gli altri utenti** basta: aprire il pannello, cliccare il brano, cliccare "Ascolta". Non devono sapere altro. I brani "da celebrazione" si riconoscono perché sono rinominati.
+- **Pulsanti sotto l'elenco:** Ascolta, Nome, Categoria, Elimina. Elimina è piccolo e solo bordato di rosso: approvato il 25/10.
+- **Durante la registrazione**, dopo **5 secondi** il pannello lascia il posto alla dashboard principale. Resta la barra rossa "REGISTRAZIONE IN CORSO" con **Ferma**, così l'organista vede i suoi registri mentre suona (deciso il 25/10).
+
+### Categorie (decise il 25/10)
+
+- **Le categorie sono i momenti della celebrazione:** Ingresso, Offertorio, Comunione, Meditazione, Uscita, Esequie. Ognuna ha un colore. L'elenco si può cambiare in un solo punto del codice.
+- **Ogni registrazione nuova è "da ordinare".** L'organista le dà un nome e una categoria con i pulsanti **Nome** e **Categoria**. Categoria apre una scelta a pulsanti grandi, al posto dell'elenco e non in una finestra a comparsa.
+- **Nell'elenco dell'organista** ogni brano mostra la categoria come etichetta colorata. Il pulsante "Mostra: …" filtra per categoria o per "da ordinare".
+- **Dove si salvano:** accanto a ogni `brano.mid` c'è un piccolo `brano.json` con titolo, categoria, data e durata. Rinominare o cambiare categoria non tocca mai il file MIDI.
+
+### "Suona un brano": la vista per il prete e per gli altri (decisa il 25/10)
+
+- **Dalla dashboard principale** c'è un secondo pulsante, **"Suona un brano"**, accanto a "Registra e ascolta".
+- **La vista è semplice:**
+  - a sinistra i **momenti**, con il numero di brani;
+  - a destra i brani del momento scelto, come **riquadri grandi** con un pulsante ▶ rotondo;
+  - **un clic sul riquadro e il brano parte**;
+  - si torna alla dashboard con la barra blu e **Ferma** in alto.
+- **Compaiono solo i brani con una categoria.** Le registrazioni "da ordinare" e le prove dell'organista restano nascoste.
+- **Il prete non può registrare, rinominare, cambiare categoria né eliminare.** Quelle funzioni sono solo nel pannello "Registra e ascolta".
+- **Valgono le stesse regole di sicurezza:** si ferma se qualcuno suona la console, la registrazione di prima viene ripristinata con verifica, e c'è un solo brano alla volta.
+- **Prototipo:** `dashboard/prototipi/registra_*.jpg` (dashboard, pannello, categoria, registrazione, riproduzione, semplice), generati da `prova_registra.py`.
 
 ## Fasi di realizzazione
 
