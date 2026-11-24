@@ -85,6 +85,15 @@ Provato il 2026-11-24 sul PC organo, in un namespace con processi, mount e rete 
 
 Gli script originali restano sulla chiavetta: il precedente `startup.sh` diventa `startup.sh.20261124`. Per tornare indietro basta copiarlo su `startup.sh`.
 
+## Log salvati sul PC organo
+
+NetDaC tiene i log in RAM e li perde a ogni riavvio. Per questo il PC organo li copia ogni minuto con [organo/netdac_log.sh](../home/grandorgue/organo/netdac_log.sh), lanciato dalla crontab di `grandorgue` (`* * * * * /home/grandorgue/organo/netdac_log.sh`).
+
+- **Dove finiscono:** `~/.log/organo/netdac/AAAA-MM-GG_HHMMSS/`, una cartella per ogni avvio di NetDaC. Il nome usa l'ora di avvio secondo l'orologio di NetDaC, che è giusto (quello del PC organo è indietro).
+- **Cosa contiene ogni cartella:** `stato.txt`, `avvio.txt`, `jackd.txt` e `net.txt`.
+- **Pulizia:** le cartelle più vecchie di 180 giorni vengono cancellate.
+- **Limite:** se NetDaC è spento o non risponde, lo script non fa niente. Gli eventi dell'ultimo minuto prima di uno spegnimento si perdono.
+
 ## Backup
 
 Sul PC Windows, in `C:\Users\andrea\Documents\backup-organo\` (fuori dal repo):
