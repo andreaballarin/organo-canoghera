@@ -35,8 +35,8 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 
 ## Sistema
 
-- [ ] **Urgente.** Disattivare il notificatore degli aggiornamenti (`update-notifier`, `check-new-release-gtk`): apre "Software Updater" e ora anche **"Ubuntu 18.04.6 LTS Upgrade Available"** (visto il 24/10). Un clic dell'organista avvierebbe l'aggiornamento di versione. Rimedio: `Prompt=never` in `/etc/update-manager/release-upgrades` e override in `~/.config/autostart` con `Hidden=true`.
-- [ ] **Disattivare apport** (`/etc/default/apport`: `enabled=0`). Quando GrandOrgue va in crash, apport impiega **circa 2 minuti** a scrivere il rapporto in `/var/crash` (32 MB) prima che lo script possa riavviare l'organo (misurato il 24/10 con un crash simulato).
+- [x] **Fatto il 24/11** (`Prompt=never`, `update-notifier.desktop` con `Hidden=true`). Disattivare il notificatore degli aggiornamenti (`update-notifier`, `check-new-release-gtk`): apre "Software Updater" e ora anche **"Ubuntu 18.04.6 LTS Upgrade Available"** (visto il 24/10). Un clic dell'organista avvierebbe l'aggiornamento di versione. Rimedio: `Prompt=never` in `/etc/update-manager/release-upgrades` e override in `~/.config/autostart` con `Hidden=true`.
+- [x] **Fatto il 24/11.** **Disattivare apport** (`/etc/default/apport`: `enabled=0`). Quando GrandOrgue va in crash, apport impiega **circa 2 minuti** a scrivere il rapporto in `/var/crash` (32 MB) prima che lo script possa riavviare l'organo (misurato il 24/10 con un crash simulato).
 - [ ] Indagare il crash all'avvio di GrandOrgue (segfault del 24/10 alle 14:32, 1 avvio su 2 dopo l'aggiornamento).
 - [ ] Pulsante "Suona con l'audio del PC" (modalità di riserva) in `startup.sh`. Serve un cavo dal PC al mixer, su un'uscita diversa dalla presa verde (che è delle cuffie).
 - [ ] Aggiornare l'audit di sistema: GrandOrgue vuole esattamente 256 campioni (latenza di rete circa 27 ms, non 107), il Wi-Fi tra master e PC organo è un rischio, le porte JACK vengono ricreate al riavvio del master, netone non è stato rimosso da JACK2.
