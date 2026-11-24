@@ -60,7 +60,8 @@ class Porta:
     """Un client ALSA con una porta. Gli eventi ricevuti sono tuple
     (secondi_monotoni, tipo, canale 1-16, nota o controller, velocity o valore, "client:porta")."""
 
-    def __init__(self, nome):
+    def __init__(self, nome, solo_ricezione=False):
+        # solo_ricezione: porta non leggibile da altri, così GrandOrgue non la prende come ingresso
         self.persi = 0                  # volte in cui la coda in ingresso è traboccata
         self._da_parte = []             # eventi letti mentre si aspettava di poter inviare
         self._h = ctypes.c_void_p()
@@ -68,7 +69,8 @@ class Porta:
         _lib.snd_seq_set_client_name(self._h, nome.encode())
         _lib.snd_seq_set_client_pool_output(self._h, ctypes.c_size_t(2000))   # spazio per le raffiche
         _lib.snd_seq_set_client_pool_input(self._h, ctypes.c_size_t(2000))
-        self.porta = _ok(_lib.snd_seq_create_simple_port(self._h, nome.encode(), _CAPACITA, _TIPO), "porta")
+        capacita = (2 | 64) if solo_ricezione else _CAPACITA      # scrittura e relativo abbonamento
+        self.porta = _ok(_lib.snd_seq_create_simple_port(self._h, nome.encode(), capacita, _TIPO), "porta")
         self.client = _ok(_lib.snd_seq_client_id(self._h), "client")
         n = _lib.snd_seq_poll_descriptors_count(self._h, select.POLLIN)
         fds = (_Pollfd * n)()

@@ -7,6 +7,7 @@ ORGANO=/home/grandorgue/velesovo4.organ
 LOGDIR=/home/grandorgue/.log/organo
 SPLASH=/home/grandorgue/organo/splash.py
 INTRO=/home/grandorgue/organo/intro.py
+REGISTRI=/home/grandorgue/organo/registri.py   # ascolta lo stato dei registri per la schermata
 SUONA_INTRO=1         # 1 = mini intro appena l'organo è pronto (solo al primo avvio), 0 = no
 ATTESA_AVVISO=120     # secondi di attesa del master prima di mostrare i suggerimenti
 MAX_RIAVVII=5         # riavvii automatici di GrandOrgue dopo un crash
@@ -56,6 +57,12 @@ avvia_splash() {
     nice -n 15 python3 "$SPLASH" >>"$LOGDIR/splash.log" 2>&1 9>&- &
     sleep 2
     kill -0 $! 2>/dev/null
+}
+
+# Ascoltatore dei registri: deve girare prima che GrandOrgue mandi lo stato iniziale
+avvia_registri() {
+    pgrep -u "$(id -u)" -f "^python3 $REGISTRI" >/dev/null && return 0
+    nice -n 15 python3 "$REGISTRI" >>"$LOGDIR/registri.log" 2>&1 9>&- &
 }
 
 stato fase=avvio
@@ -140,6 +147,7 @@ sorveglianza() {
     trap '[ -n "$avviso" ] && kill $avviso; exit 0' TERM
     while :; do
         pgrep -u "$(id -u)" -x alsa_out >/dev/null || avvia_alsa_out
+        avvia_registri
         if cuffie_inserite; then nuovo=inserite; else nuovo=staccate; fi
         if [ "$nuovo" != "$stato" ]; then
             precedente=$stato
@@ -190,6 +198,7 @@ sorveglianza() {
         sleep 2
     done
 }
+avvia_registri
 sorveglianza &
 SORVEGLIANZA=$!
 

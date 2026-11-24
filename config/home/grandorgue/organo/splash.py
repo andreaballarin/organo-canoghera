@@ -55,6 +55,28 @@ SCATTI_ATTENZIONE = 2   # blocchi audio persi al minuto (piano §6.3)
 SCATTI_PROBLEMA = 10
 MEMORIA_MIN = 500 * 2 ** 20
 CARICO_MAX = 90         # % di CPU media su 5 s
+REGISTRI = os.path.join(os.path.dirname(STATO), "registri")    # scritto da registri.py
+REGISTRI_VECCHIO = 6    # secondi senza battito: l'ascoltatore non risponde
+NOMI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nomi_registri.tsv")
+DIVISIONI = ("PEDALE", "I", "II", "III")    # ordine dello schizzo approvato (piano §6.2)
+
+
+def leggi_nomi():
+    """chiave → (divisione, nome mostrato), da nomi_registri.tsv."""
+    try:
+        with open(NOMI, encoding="utf-8") as f:
+            return {c[0]: (c[1], c[3]) for c in (r.rstrip("\n").split("\t") for r in f)
+                    if len(c) >= 4 and not c[0].startswith("#")}
+    except OSError:
+        return {}
+
+
+def leggi_registri():
+    try:
+        with open(REGISTRI) as f:
+            return dict(r.rstrip("\n").split("=", 1) for r in f if "=" in r)
+    except OSError:
+        return {}
 
 FONT = "DejaVu Sans"
 SFONDO = (0.07, 0.08, 0.10)
@@ -260,6 +282,7 @@ class Splash:
         self.ultimo_computer = 0
         self.eventi = collections.deque(maxlen=3)
         self.ultimo_titolo = None
+        self.nomi = leggi_nomi()
         if psutil:
             psutil.cpu_percent(None)        # la prima chiamata fa solo da riferimento
 
@@ -360,7 +383,7 @@ class Splash:
                 log("organo pronto")
             titolo, colore, riquadro, righe = self.pannello(t, master_ok, m["organo"], st)
             m.update(titolo=titolo, colore=colore, riquadro=riquadro, righe=righe, passi=[],
-                     eventi=list(self.eventi))
+                     eventi=list(self.eventi), registri=self.modello_registri(t, go))
         elif fase == "chiuso":
             if not MANUALE:
                 Gtk.main_quit()
@@ -414,6 +437,39 @@ class Splash:
             self.m = m
             self.area.queue_draw()
         return True
+
+    def modello_registri(self, t, go):
+        """Registri accesi per divisione, oppure {"noto": False, "motivo": ...}.
+        Regola (piano §5): mai mostrare acceso un registro di cui non si conosce lo stato."""
+        r = leggi_registri()
+        try:
+            battito = float(r.get("battito", "-1e9"))
+        except ValueError:
+            battito = -1e9
+        if t - battito > REGISTRI_VECCHIO:
+            return {"noto": False, "motivo": "l'ascolto dei registri non risponde"}
+        if r.get("grandorgue") != go:
+            return {"noto": False, "motivo": "in attesa dell'elenco da GrandOrgue"}
+        if r.get("noto") != "1":
+            return {"noto": False, "motivo": "in attesa dell'elenco completo da GrandOrgue (%s/%s)"
+                    % (r.get("ricevuti", "0"), r.get("attesi", "?"))}
+        divisioni = {d: [] for d in DIVISIONI}
+        extra = {d: [] for d in DIVISIONI}
+        unioni = []
+        for chiave, (div, nome) in sorted(self.nomi.items(), key=lambda kv: (kv[0][0], int(kv[0][1:]))):
+            v = r.get(chiave)
+            if v is None:
+                continue
+            if chiave[0] == "E":
+                extra.setdefault(div, []).append("espr. %d%%" % round(int(v) * 100 / 127.0))
+            elif v == "1":
+                if chiave[0] == "S":
+                    divisioni.setdefault(div, []).append(nome)
+                elif chiave[0] == "U":
+                    unioni.append(nome)
+                elif chiave[0] == "T":
+                    extra.setdefault(div, []).insert(0, nome)
+        return {"noto": True, "divisioni": divisioni, "extra": extra, "unioni": unioni}
 
     def pannello(self, t, master_ok, organo, st):
         """Righe del pannello (simbolo, colore, etichetta, valore, dettaglio) e il problema più grave."""
@@ -595,23 +651,31 @@ class Splash:
         return False
 
     def disegna_pannello(self, cr, w, h):
-        """Organo pronto: eventuale riquadro del problema, righe di stato, ultimi eventi."""
+        """Organo pronto: eventuale riquadro del problema, registri, righe di stato, ultimi eventi."""
         m = self.m
-        y = 190
+        eventi = m.get("eventi", [])
+        y_eventi = h - 90 - 38 * len(eventi)
+        y_tecnico = y_eventi - 40
+        y_stato = y_tecnico - 40 - 44 * 2            # 3 righe di stato su 2 colonne
+        y = 180
         compatte = bool(m["riquadro"])
         if compatte:
-            y = self.disegna_riquadro(cr, w, y - 10) + 70
-        alto, f_et, f_val = (54, 30, 28) if compatte else (100, 42, 38)
-        x_val = 200 + (330 if compatte else 450)
-        for simbolo, colore, etichetta, valore, dettaglio in m["righe"]:
-            self.testo(cr, 120, y, simbolo, f_et, colore, True)
-            self.testo(cr, 200, y, etichetta, f_et, TESTO, True)
-            self.testo(cr, x_val, y, valore, f_val, TESTO if colore in (VERDE, GRIGIO) else colore)
-            if dettaglio and not compatte:
-                self.testo(cr, x_val, y + 36, dettaglio, 24, TENUE)
-            y += alto
+            y = self.disegna_riquadro(cr, w, y - 10) + 40
+        self.disegna_registri(cr, w, y, y_stato - 60, compatte)
+
+        # Stato del sistema: 6 voci in 2 colonne, poi i dettagli per il tecnico in una riga
+        col = (w - 120) // 2
+        for i, (simbolo, colore, etichetta, valore, dettaglio) in enumerate(m["righe"]):
+            x, yy = 60 + col * (i // 3), y_stato + 44 * (i % 3)
+            self.testo(cr, x, yy, simbolo, 28, colore, True)
+            x += 45 + self.testo(cr, x + 45, yy, etichetta, 28, TESTO, True) + 18
+            self.testo(cr, x, yy, self.taglia(cr, valore, 28, col - (x - 60 - col * (i // 3)) - 30), 28,
+                       TESTO if colore in (VERDE, GRIGIO) else colore)
+        dettagli = " · ".join(r[4] for r in m["righe"] if r[4])
+        self.testo(cr, 60, y_tecnico, self.taglia(cr, dettagli, 20, w - 420), 20, TENUE)
+
         # Ultimi eventi, il più recente in basso
-        y = h - 90 - 38 * len(m.get("eventi", []))
+        y = y_eventi
         for ora, titolo, colore in m.get("eventi", []):
             self.testo(cr, 50, y, ora, 26, TENUE)
             cr.set_source_rgb(*colore)
@@ -620,6 +684,60 @@ class Splash:
             cr.fill()
             self.testo(cr, 170, y, titolo.capitalize(), 26, TENUE)
             y += 38
+
+    def larghezza(self, cr, s, size, grassetto=False):
+        cr.select_font_face(FONT, 0, 1 if grassetto else 0)
+        cr.set_font_size(size)
+        return cr.text_extents(s)[4]
+
+    def taglia(self, cr, s, size, larg):
+        while s and self.larghezza(cr, s, size) > larg:
+            s = s[:-2] + "…"
+        return s
+
+    def a_capo(self, cr, nomi, size, larg):
+        """Nomi separati da spazi, mandati a capo quando non stanno nella larghezza."""
+        linee, cur = [], ""
+        for n in nomi:
+            prova = cur + "     " + n if cur else n
+            if cur and self.larghezza(cr, prova, size) > larg:
+                linee.append(cur)
+                cur = n
+            else:
+                cur = prova
+        return linee + ([cur] if cur else [])
+
+    def disegna_registri(self, cr, w, y, limite, compatte):
+        """Registri accesi per divisione, unioni, tremoli e casse; "stato non noto" se manca."""
+        r = self.m.get("registri") or {"noto": False, "motivo": ""}
+        if not r["noto"]:
+            f = 28 if compatte else 36
+            self.testo(cr, 60, y + f, "Registri: stato non noto", f, GRIGIO, True)
+            self.testo(cr, 60, y + f + 44, r["motivo"], 24, TENUE)
+            return
+        righe = [(d, r["divisioni"].get(d, []), r["extra"].get(d, [])) for d in DIVISIONI]
+        righe.append(("UNIONI", r["unioni"], []))
+        x_nomi, x_extra = 250, w - 380
+        for f in ((26, 22) if compatte else (36, 30, 26, 22)):     # il più grande che ci sta
+            passo = int(f * 1.45)
+            disposte = [(et, self.a_capo(cr, nomi, f, x_extra - x_nomi - 40), ex) for et, nomi, ex in righe]
+            if y + sum(max(1, len(l)) * passo + 10 for _, l, _ in disposte) <= limite:
+                break
+        for et, linee, extra in disposte:
+            yy = y + f
+            if yy > limite:
+                break
+            self.testo(cr, 60, yy, et, int(f * 0.8), TENUE, True)
+            if extra:
+                self.testo(cr, x_extra, yy, "  ·  ".join(extra), int(f * 0.8), TENUE)
+            if not linee:
+                self.testo(cr, x_nomi, yy, "—", f, LINEA)
+            for l in linee:
+                if yy > limite:
+                    break
+                self.testo(cr, x_nomi, yy, l, f, TESTO)
+                yy += passo
+            y += max(1, len(linee)) * passo + 10
 
     def disegna_avvio(self, cr, w):
         m = self.m
