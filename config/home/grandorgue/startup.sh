@@ -8,6 +8,7 @@ LOGDIR=/home/grandorgue/.log/organo
 SPLASH=/home/grandorgue/organo/splash.py
 INTRO=/home/grandorgue/organo/intro.py
 REGISTRI=/home/grandorgue/organo/registri.py   # ascolta lo stato dei registri per la schermata
+METER=/home/grandorgue/organo/organo-meter     # livelli e spettro (compilato da organo-meter.c)
 SUONA_INTRO=1         # 1 = mini intro appena l'organo è pronto (solo al primo avvio), 0 = no
 ATTESA_AVVISO=120     # secondi di attesa del master prima di mostrare i suggerimenti
 MAX_RIAVVII=5         # riavvii automatici di GrandOrgue dopo un crash
@@ -29,7 +30,10 @@ if ! flock -n 9; then
 fi
 
 # Rotazione dei log solo dopo aver preso il lock, per non toccare quelli dell'istanza in corso
+# jackd.log solo se jackd non è già acceso: un jackd riusato continuerebbe a scrivere nel file
+# rinominato e la schermata non vedrebbe più gli scatti (visto il 24/11)
 for f in startup jackd; do
+    [ $f = jackd ] && pgrep -u "$(id -u)" -x jackd >/dev/null && continue
     [ -f "$LOGDIR/$f.log" ] && mv -f "$LOGDIR/$f.log" "$LOGDIR/$f.log.1"
 done
 exec >>"$LOGDIR/startup.log" 2>&1
@@ -65,6 +69,13 @@ avvia_registri() {
     nice -n 15 python3 "$REGISTRI" >>"$LOGDIR/registri.log" 2>&1 9>&- &
 }
 
+# Misuratore audio: client JACK di solo ascolto; se manca il programma compilato si fa senza
+avvia_meter() {
+    [ -x "$METER" ] || return 0
+    pgrep -u "$(id -u)" -x organo-meter >/dev/null && return 0
+    nice -n 15 "$METER" >>"$LOGDIR/meter.log" 2>&1 9>&- &
+}
+
 stato fase=avvio
 if avvia_splash; then SPLASH_OK=1; else SPLASH_OK=0; log "splash non disponibile, uso zenity"; fi
 
@@ -84,6 +95,11 @@ avvia_jackd() {
         sleep 1
         i=$((i + 1))
     done
+    # Un jack_netsource rimasto acceso su NetDaC segue ancora il jackd precedente: scatti continui
+    # (netxruns, circa 6 al secondo, visto il 24/11) finché non riparte. NetDaC lo rilancia da solo
+    # entro 5 s. Con la vecchia chiavetta di NetDaC (senza chiavi SSH) il comando non entra: nessun effetto.
+    log "chiedo a NetDaC di far ripartire jack_netsource"
+    ssh -o BatchMode=yes -o ConnectTimeout=3 netdac 'killall jack_netsource' >/dev/null 2>&1 9>&- &
 }
 
 [ "$(jack_wait -c 2>/dev/null)" = "running" ] || avvia_jackd
@@ -96,7 +112,7 @@ attendi_master() {
     n=0
     stato fase=attesa_master "inizio=$(cut -d' ' -f1 /proc/uptime)"
     echo "# In attesa del collegamento con il PC master…"
-    while ! jack_lsp 2>/dev/null | grep -q '^system:playback'; do
+    while ! timeout 5 jack_lsp 2>/dev/null | grep -q '^system:playback'; do
         if ! pgrep -u "$(id -u)" -x jackd >/dev/null; then
             log "jackd non è più in esecuzione"
             avvia_jackd
@@ -148,6 +164,7 @@ sorveglianza() {
     while :; do
         pgrep -u "$(id -u)" -x alsa_out >/dev/null || avvia_alsa_out
         avvia_registri
+        avvia_meter
         if cuffie_inserite; then nuovo=inserite; else nuovo=staccate; fi
         if [ "$nuovo" != "$stato" ]; then
             precedente=$stato
@@ -170,7 +187,7 @@ sorveglianza() {
         # Quando il master si riavvia, JACK può escludere GrandOrgue ("ProcessWriteSlaves error",
         # visto il 24/11): il processo resta vivo ma muto. Dopo 10 s senza porte, con il master
         # presente, lo si chiude con un errore: il ciclo in fondo lo riavvia come dopo un crash.
-        porte=$(jack_lsp 2>/dev/null)
+        porte=$(timeout 5 jack_lsp 2>/dev/null)
         pid_go=$(pgrep -u "$(id -u)" -x GrandOrgue | head -1)
         if [ -n "$pid_go" ] && [ "$(ps -o etimes= -p "$pid_go" | tr -d ' ')" -gt 120 ] &&
            echo "$porte" | grep -q '^system:playback' && ! echo "$porte" | grep -q '^GrandOrgue:'; then
@@ -183,7 +200,7 @@ sorveglianza() {
         else
             senza_porte=0
         fi
-        coppie=$(jack_lsp -c 2>/dev/null | awk '/^[^ ]/ { p = $0; next } { sub(/^ +/, ""); print p "|" $0 }')
+        coppie=$(timeout 5 jack_lsp -c 2>/dev/null | awk '/^[^ ]/ { p = $0; next } { sub(/^ +/, ""); print p "|" $0 }')
         for i in 0 1 2 3; do
             go="GrandOrgue:outport $i"
             rete="system:playback_$((i + 1))"
@@ -199,7 +216,8 @@ sorveglianza() {
     done
 }
 avvia_registri
-sorveglianza &
+# 9>&- : un comando appeso della sorveglianza non deve tenere il lock (visto il 24/11: jack_lsp bloccato)
+sorveglianza 9>&- &
 SORVEGLIANZA=$!
 
 # Chiusura normale (codice 0) = l'organista ha chiuso GrandOrgue: non lo riapre.

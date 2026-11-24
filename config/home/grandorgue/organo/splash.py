@@ -12,6 +12,7 @@ import collections
 import fcntl
 import math
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -59,6 +60,39 @@ REGISTRI = os.path.join(os.path.dirname(STATO), "registri")    # scritto da regi
 REGISTRI_VECCHIO = 6    # secondi senza battito: l'ascoltatore non risponde
 NOMI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nomi_registri.tsv")
 DIVISIONI = ("PEDALE", "I", "II", "III")    # ordine dello schizzo approvato (piano §6.2)
+# Fase 3: livelli e spettro da organo-meter
+AUDIO = os.path.join(os.path.dirname(STATO), "audio")
+AUDIO_MS = 200          # aggiornamento della zona audio (ridisegna solo quella); 125 ms costava troppa CPU
+AUDIO_VECCHIO = 2       # secondi senza battito: livelli non disponibili
+ALTEZZA_AUDIO = 120
+# Fase 4: test automatico all'avvio
+TEST_MINUTI = 5         # gli scatti si giudicano sui primi minuti dopo "pronto"
+TEST_SCATTI = 10
+RIEPILOGO = os.path.expanduser("~/.log/organo/riepilogo.txt")      # sessione in corso
+STORICO = os.path.expanduser("~/.log/organo/riepiloghi.log")       # una riga per sessione chiusa
+RIEPILOGO_OGNI = 600    # secondi: sulla chiavetta, quindi di rado
+
+
+def leggi_audio():
+    try:
+        with open(AUDIO) as f:
+            d = dict(r.rstrip("\n").split("=", 1) for r in f if "=" in r)
+        return {"battito": float(d["battito"]), "picco": [float(x) for x in d["picco"].split()],
+                "rms": [float(x) for x in d["rms"].split()], "clip": sum(int(x) for x in d["clip"].split()),
+                "bande": [float(x) for x in d["bande"].split()]}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def jack_parametri():
+    """(frequenza, blocco) di JACK, oppure None."""
+    try:
+        env = dict(os.environ, JACK_NO_START_SERVER="1")
+        b = subprocess.check_output(["jack_bufsize"], stderr=subprocess.DEVNULL, timeout=2, env=env).decode()
+        r = subprocess.check_output(["jack_samplerate"], stderr=subprocess.DEVNULL, timeout=2, env=env).decode()
+        return int(r.strip()), int(b.split("=")[1].split()[0])
+    except (subprocess.SubprocessError, OSError, ValueError, IndexError):
+        return None
 
 
 def leggi_nomi():
@@ -263,11 +297,14 @@ class Splash:
         self.m = {"titolo": "Avvio dell'organo…", "colore": BLU, "passi": [], "barra": None,
                   "riquadro": None, "organo": ""}
         self.ok_da = None
+        self.ko_da = None
         self.pronto_da = None
+        self.primo_pronto = None    # adesso() della prima volta "pronto": non si azzera
         self.errore_da = None
         self.titoli_visti = set()
         self.ultimo_lento = 0
         self.porte = None
+        self.go = None
         self.titoli = []
         self.pulsante = None        # (x, y, larghezza, altezza) di "Chiudi", calcolato da disegna
         # pannello di stato
@@ -283,6 +320,18 @@ class Splash:
         self.eventi = collections.deque(maxlen=3)
         self.ultimo_titolo = None
         self.nomi = leggi_nomi()
+        # fase 3
+        self.audio = None
+        self.rett_audio = None      # (x, y, larghezza, altezza) della zona audio, da disegna_pannello
+        self.clip_prec = None
+        self.clip_da = None         # adesso() dell'ultimo aumento dei campioni saturati
+        # fase 4
+        self.jack_par = None
+        self.allarmi = []           # (ora, titolo) di ogni problema comparso
+        self.inizio = time.strftime("%F %H:%M")
+        self.t_inizio = adesso()
+        self.test_testo = ""
+        self.ultimo_riepilogo = adesso()
         if psutil:
             psutil.cpu_percent(None)        # la prima chiamata fa solo da riferimento
 
@@ -301,6 +350,7 @@ class Splash:
         self.aggiorna()
         GLib.timeout_add(500, self.aggiorna)
         GLib.timeout_add(SPINNER_MS, self.anima)
+        GLib.timeout_add(AUDIO_MS, self.aggiorna_audio)
 
     # --- Modello --------------------------------------------------------------
     def aggiorna(self):
@@ -310,6 +360,7 @@ class Splash:
         if t - self.ultimo_lento >= 1:              # controlli che avviano processi: 1 volta al secondo
             self.ultimo_lento = t
             self.porte = porte_jack()
+            self.go = pid_grandorgue()          # scansione di /proc: 1 volta al secondo basta
             self.titoli = finestre_grandorgue()
             for ti in self.titoli:
                 if ti not in self.titoli_visti:
@@ -327,7 +378,7 @@ class Splash:
                 self.carico = int(round(psutil.cpu_percent(None) / 5.0) * 5)
                 self.memoria = psutil.virtual_memory().available
         porte = self.porte
-        go = pid_grandorgue()
+        go = self.go
         jack_ok = porte is not None
         master_ok = jack_ok and any(p.startswith("system:playback") for p in porte)
         frazione = caricamento(go) if go else None
@@ -336,9 +387,18 @@ class Splash:
         in_caricamento = frazione is not None or FINESTRA_CARICAMENTO in self.titoli
         go_ok = jack_ok and not in_caricamento and any(p.startswith("GrandOrgue:") for p in porte)
         if go_ok:
+            self.ko_da = None
             if self.ok_da is None:
                 self.ok_da = t
             go_ok = t - self.ok_da >= STABILE
+        elif self.pronto_da is not None and (self.ko_da is None or t - self.ko_da < STABILE):
+            # era pronto: una caduta più breve di STABILE non cambia la schermata (visto il 24/11),
+            # ma il motivo va nel log
+            if self.ko_da is None:
+                self.ko_da = t
+                log("organo non pronto per un momento: jack=%s, porte GrandOrgue=%s, cache=%s, finestre=%s" % (
+                    jack_ok, jack_ok and any(p.startswith("GrandOrgue:") for p in porte), frazione, self.titoli))
+            go_ok = True
         else:
             self.ok_da = None
             self.pronto_da = None
@@ -380,6 +440,8 @@ class Splash:
         elif go_ok:
             if self.pronto_da is None:
                 self.pronto_da = t
+                if self.primo_pronto is None:
+                    self.primo_pronto = t
                 log("organo pronto")
             titolo, colore, riquadro, righe = self.pannello(t, master_ok, m["organo"], st)
             m.update(titolo=titolo, colore=colore, riquadro=riquadro, righe=righe, passi=[],
@@ -398,7 +460,7 @@ class Splash:
             m.update(titolo="STATO NON DISPONIBILE", colore=GRIGIO,
                      riquadro=(["L'avvio dell'organo si è interrotto.",
                                 "Spegni e riaccendi il computer dell'organo."], None))
-        elif self.pronto_da is not None and not jack_ok:      # era pronto e JACK non risponde più
+        elif self.primo_pronto is not None and not jack_ok:      # era pronto e JACK non risponde più
             m.update(titolo="IL SISTEMA AUDIO NON RISPONDE", colore=ROSSO,
                      riquadro=(["L'organo potrebbe non suonare.",
                                 "Spegni e riaccendi il computer dell'organo."], None))
@@ -416,7 +478,7 @@ class Splash:
             m.update(titolo="L'ORGANO SI È RIAVVIATO", colore=GIALLO,
                      riquadro=(["Attendi il caricamento (circa 1 minuto).",
                                 "Se succede di nuovo, chiama il tecnico."], None))
-        elif self.pronto_da is not None and go and master_ok and not in_caricamento:
+        elif self.primo_pronto is not None and go and master_ok and not in_caricamento:
             # escluso da JACK dopo un riavvio del master: startup.sh lo fa ripartire entro 10 s
             m.update(titolo="L'ORGANO SI STA RICOLLEGANDO", colore=GIALLO,
                      riquadro=(["Attendi: riparte da solo in circa 2 minuti.",
@@ -431,6 +493,11 @@ class Splash:
             self.ultimo_titolo = m["titolo"]
             self.eventi.append((m["ora"], m["titolo"], m["colore"]))
             log("stato: " + m["titolo"])
+            if self.primo_pronto is not None and m["colore"] in (ROSSO, GIALLO):
+                self.allarmi.append((m["ora"], m["titolo"]))
+        if t - self.ultimo_riepilogo >= RIEPILOGO_OGNI:
+            self.ultimo_riepilogo = t
+            self.riepilogo()
             if m.get("righe") is not None:
                 m["eventi"] = list(self.eventi)
         if m != self.m:
@@ -470,6 +537,68 @@ class Splash:
                 elif chiave[0] == "T":
                     extra.setdefault(div, []).insert(0, nome)
         return {"noto": True, "divisioni": divisioni, "extra": extra, "unioni": unioni}
+
+    def voce_test(self, t, righe):
+        """Test automatico (piano fase 4): verde = verificato, grigio = non ancora verificato,
+        rosso = guasto accertato. Il grigio non è mai un allarme."""
+        stato = {r[2]: r[0] for r in righe}         # etichetta → simbolo della riga
+        if not self.jack_par and t - getattr(self, "jack_par_t", -99) > 10:
+            self.jack_par_t = t
+            self.jack_par = jack_parametri()
+        rossi, grigi_sistema, grigi_uso = [], [], []
+
+        def voce(nome, verde, rosso=False, sistema=True):
+            if rosso:
+                rossi.append(nome)
+            elif not verde:
+                (grigi_sistema if sistema else grigi_uso).append(nome)
+
+        voce("impianto audio", stato.get("Impianto audio") == "✓", stato.get("Impianto audio") == "✗")
+        voce("audio 48 kHz / 256", self.jack_par == (48000, 256),
+             bool(self.jack_par) and self.jack_par != (48000, 256))
+        voce("tastiere", stato.get("Tastiere") == "✓", stato.get("Tastiere") == "⚠")
+        primi = self.primo_pronto is not None and t - self.primo_pronto >= TEST_MINUTI * 60
+        voce("primi %d minuti" % TEST_MINUTI, primi and self.scatti.totale <= TEST_SCATTI)
+        r = leggi_registri()
+        for div in DIVISIONI:
+            voce(div, "uso_" + div in r, sistema=False)
+        voce("cassa II", "uso_E1" in r, sistema=False)
+        voce("cassa III", "uso_E2" in r, sistema=False)
+
+        if rossi:
+            esito = ("✗", ROSSO, "Test", "guasto: " + ", ".join(rossi), "")
+        elif grigi_sistema:
+            esito = ("—", GRIGIO, "Test", "in corso: " + ", ".join(grigi_sistema), "")
+        elif grigi_uso:
+            esito = ("✓", VERDE, "Test", "superato (non ancora usate: %s)" % ", ".join(grigi_uso), "")
+        else:
+            esito = ("✓", VERDE, "Test", "superato", "")
+        self.test_testo = esito[3]
+        return esito
+
+    def riepilogo(self, finale=False):
+        """Riepilogo della sessione (piano fase 4): durata, blocchi persi, saturazioni, allarmi, test."""
+        minuti = int(adesso() - self.t_inizio) // 60
+        allarmi = ", ".join("%s %s" % (o, ti.capitalize()) for o, ti in self.allarmi[:5])
+        testo = "sessione dal %s, durata %d h %02d min · blocchi persi %d · saturazioni %s · allarmi %d%s · test %s" % (
+            self.inizio, minuti // 60, minuti % 60, self.scatti.totale,
+            self.audio["clip"] if self.audio else "—", len(self.allarmi),
+            " (%s)" % allarmi if allarmi else "", self.test_testo or "—")
+        try:
+            with open(RIEPILOGO, "w") as f:
+                f.write(testo + "\n")
+            if finale:
+                with open(STORICO, "a") as f:
+                    f.write(time.strftime("%F %T ") + testo + "\n")
+        except OSError:
+            pass
+
+    def aggiorna_audio(self):
+        """Livelli e spettro: ridisegna solo la loro zona, 8 volte al secondo."""
+        self.audio = leggi_audio()
+        if self.rett_audio:
+            self.area.queue_draw_area(*self.rett_audio)
+        return True
 
     def pannello(self, t, master_ok, organo, st):
         """Righe del pannello (simbolo, colore, etichetta, valore, dettaglio) e il problema più grave."""
@@ -562,6 +691,18 @@ class Splash:
             else:
                 ok("Computer", val)
 
+        # Volume (fase 3): campioni in saturazione negli ultimi 10 s
+        a = self.audio
+        if a and t - a["battito"] < AUDIO_VECCHIO:
+            if self.clip_prec is not None and a["clip"] > self.clip_prec:
+                self.clip_da = t
+            self.clip_prec = a["clip"]
+        if self.clip_da is not None and t - self.clip_da < 10:
+            problemi.append((1, "VOLUME TROPPO ALTO", (["Abbassa il volume sul mixer dell'impianto."],
+                                                      "Uscita di GrandOrgue in saturazione")))
+
+        righe.append(self.voce_test(t, righe))
+
         if problemi:
             gravita, titolo, riquadro = max(problemi, key=lambda p: p[0])   # a parità, il primo
             return titolo, ROSSO if gravita == 2 else GIALLO, riquadro, righe
@@ -616,6 +757,12 @@ class Splash:
         m = self.m
         cr.set_source_rgb(*SFONDO)
         cr.paint()
+        if self.rett_audio:         # ridisegno della sola zona audio (8 volte al secondo): niente altro
+            x1, y1, x2, y2 = cr.clip_extents()
+            x, y, larg, alt = self.rett_audio
+            if x1 >= x and y1 >= y and x2 <= x + larg and y2 <= y + alt:
+                self.disegna_audio(cr)
+                return False
 
         # Intestazione
         cr.set_source_rgb(*m["colore"])
@@ -655,21 +802,27 @@ class Splash:
         m = self.m
         eventi = m.get("eventi", [])
         y_eventi = h - 90 - 38 * len(eventi)
-        y_tecnico = y_eventi - 40
-        y_stato = y_tecnico - 40 - 44 * 2            # 3 righe di stato su 2 colonne
+        y_tecnico = y_eventi - 34
+        per_col = (len(m["righe"]) + 1) // 2
+        y_stato = y_tecnico - 36 - 42 * (per_col - 1)     # righe di stato su 2 colonne
         y = 180
         compatte = bool(m["riquadro"])
-        if compatte:
+        if compatte:                # con un problema: niente zona audio, il riquadro ha la precedenza
+            self.rett_audio = None
             y = self.disegna_riquadro(cr, w, y - 10) + 40
-        self.disegna_registri(cr, w, y, y_stato - 60, compatte)
+            self.disegna_registri(cr, w, y, y_stato - 50, compatte)
+        else:
+            self.rett_audio = (50, y_stato - 50 - ALTEZZA_AUDIO, w - 100, ALTEZZA_AUDIO)
+            self.disegna_registri(cr, w, y, self.rett_audio[1] - 20, compatte)
+            self.disegna_audio(cr)
 
-        # Stato del sistema: 6 voci in 2 colonne, poi i dettagli per il tecnico in una riga
+        # Stato del sistema in 2 colonne, poi i dettagli per il tecnico in una riga
         col = (w - 120) // 2
         for i, (simbolo, colore, etichetta, valore, dettaglio) in enumerate(m["righe"]):
-            x, yy = 60 + col * (i // 3), y_stato + 44 * (i % 3)
-            self.testo(cr, x, yy, simbolo, 28, colore, True)
-            x += 45 + self.testo(cr, x + 45, yy, etichetta, 28, TESTO, True) + 18
-            self.testo(cr, x, yy, self.taglia(cr, valore, 28, col - (x - 60 - col * (i // 3)) - 30), 28,
+            x, yy = 60 + col * (i // per_col), y_stato + 42 * (i % per_col)
+            self.testo(cr, x, yy, simbolo, 26, colore, True)
+            x += 42 + self.testo(cr, x + 42, yy, etichetta, 26, TESTO, True) + 16
+            self.testo(cr, x, yy, self.taglia(cr, valore, 26, col - (x - 60 - col * (i // per_col)) - 30), 26,
                        TESTO if colore in (VERDE, GRIGIO) else colore)
         dettagli = " · ".join(r[4] for r in m["righe"] if r[4])
         self.testo(cr, 60, y_tecnico, self.taglia(cr, dettagli, 20, w - 420), 20, TENUE)
@@ -739,7 +892,49 @@ class Splash:
                 yy += passo
             y += max(1, len(linee)) * passo + 10
 
+    def disegna_audio(self, cr):
+        """Spettro a terzi d'ottava a sinistra, livelli L/R e saturazioni a destra (piano §6.2)."""
+        x, y, larg, alt = self.rett_audio
+        a, t = self.audio, adesso()
+        ls = int(larg * 0.6)
+        xl = x + ls + 70
+        self.testo(cr, x + 10, y + 18, "SPETTRO", 18, TENUE, True)
+        self.testo(cr, xl, y + 18, "LIVELLI", 18, TENUE, True)
+        if not a or t - a["battito"] > AUDIO_VECCHIO:
+            self.testo(cr, x + 10, y + 70, "livelli non disponibili", 26, GRIGIO)
+            return
+        # Con gli scatti lo spettro si ferma (piano §7): stato e registri restano aggiornati
+        pausa = self.scatti.al_minuto(t) > SCATTI_ATTENZIONE
+        base, alto_b = y + alt - 24, alt - 50
+        passo = ls / float(len(a["bande"]))
+        cr.set_source_rgb(*(LINEA if pausa else BLU))
+        for i, v in enumerate(a["bande"]):
+            f = min(1.0, max(0.0, (v + 100) / 80.0))        # da -100 a -20 dB
+            cr.rectangle(x + 10 + i * passo, base - max(2, f * alto_b), passo - 4, max(2, f * alto_b))
+        cr.fill()
+        for etichetta, i in (("25 Hz", 0), ("250", 10), ("1 kHz", 16), ("4 kHz", 22), ("16 kHz", 28)):
+            self.testo(cr, x + 10 + i * passo, y + alt, etichetta, 16, TENUE)
+        if pausa:
+            self.testo(cr, x + ls / 2 - 110, y + alt / 2 + 10, "spettro in pausa", 26, GIALLO, True)
+        # Livelli di picco: L = canali 1 e 3, R = canali 2 e 4 (come escono da NetDaC)
+        p = a["picco"]
+        larg_b = x + larg - xl - 170
+        for j, (nome, v) in enumerate((("L", max(p[0], p[2])), ("R", max(p[1], p[3])))):
+            yy = y + 52 + j * 36
+            self.testo(cr, xl, yy, nome, 24, TESTO, True)
+            cr.set_source_rgb(0.18, 0.20, 0.22)
+            cr.rectangle(xl + 40, yy - 20, larg_b, 24)
+            cr.fill()
+            f = min(1.0, max(0.0, (v + 60) / 60.0))            # da -60 a 0 dBFS
+            cr.set_source_rgb(*(ROSSO if v > -1 else (GIALLO if v > -6 else VERDE)))
+            cr.rectangle(xl + 40, yy - 20, larg_b * f, 24)
+            cr.fill()
+            self.testo(cr, xl + 55 + larg_b, yy, "%d dB" % round(v) if v > -100 else "—", 22, TENUE)
+        recente = self.clip_da is not None and t - self.clip_da < 10
+        self.testo(cr, xl, y + alt, "saturazioni: %d" % a["clip"], 18, ROSSO if recente else TENUE)
+
     def disegna_avvio(self, cr, w):
+        self.rett_audio = None
         m = self.m
         # Passi dell'avvio
         y = 260
@@ -806,6 +1001,15 @@ if __name__ == "__main__":
         log("schermata già aperta")
         sys.exit(0)
     log("splash avviato" + (" (manuale)" if MANUALE else ""))
-    Splash()
+    s = Splash()
+
+    def basta(*_):
+        Gtk.main_quit()
+        return False
+    try:        # allo spegnimento del PC arriva SIGTERM: si chiude scrivendo il riepilogo
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, basta)
+    except AttributeError:
+        signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(basta))
     Gtk.main()
-    log("splash chiuso")
+    s.riepilogo(finale=True)
+    log("splash chiuso · " + open(RIEPILOGO).read().strip() if os.path.exists(RIEPILOGO) else "splash chiuso")
