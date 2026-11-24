@@ -55,6 +55,31 @@ NetDaC carica il cpio a ogni avvio, quindi **ogni avvio legge una versione legge
 
 **Da fare:** copiare l'immagine ricostruita su una chiavetta nuova di marca, provarla e tenere la vecchia come riserva.
 
+## Proposta: nuovo `startup.sh`, SSH e riquadro di stato (non ancora su NetDaC)
+
+`proposta/` contiene i file da aggiungere alla partizione FAT della chiavetta:
+
+- `startup.sh`: fa le stesse cose dell'originale, con la stessa mappa dei canali e gli stessi parametri, più queste:
+  - **Attese con un limite** per scheda di rete, cavo e scheda audio, al posto dei `sleep` fissi. Controlla che JACK risponda e che le porte `net:capture_*` esistano prima di collegarle.
+  - **Sorveglianza**: ogni 5 s controlla `jackd` e `jack_netsource` e, se uno si è fermato, lo rilancia e rifà i collegamenti.
+  - **Riquadro di stato** su `tty1` (lo schermo HDMI), ridisegnato quando qualcosa cambia: rete, PC organo, scheda, JACK, ricezione, uscite, SSH, riavvii.
+  - **File per la dashboard**: `stato.txt` (righe `chiave=valore`), aggiornato ogni 5 s, e il log `avvio.txt`, tutti e due in `/var/www/data`. Si leggono su `http://10.0.0.100/stato.txt` o via SSH.
+  - **SSH con chiave**: rimonta la chiavetta in sola lettura e copia `ssh/authorized_keys` in `/root/.ssh/` e `ssh/dropbear_ecdsa_host_key` in `/etc/dropbear/`, poi riavvia dropbear. La chiave dell'host è fissa, quindi l'impronta non cambia a ogni avvio.
+- `ssh/authorized_keys`: le chiavi ECDSA del PC organo (`grandorgue`, `~/.ssh/id_ecdsa`, per la dashboard) e del PC Windows (`~/.ssh/netdac_ecdsa`, per la manutenzione). Il dropbear 2016.74 non supporta ed25519.
+- `ssh/known_hosts`: la chiave pubblica dell'host NetDaC (impronta `SHA256:vYpszBU7wKXRicaVzVGo/+SxSTKEOvkzXFfNF6gGKT8`). È già in `~/.ssh/known_hosts` sul PC organo e su Windows, insieme a una voce `Host netdac` in `~/.ssh/config`: `ssh netdac`.
+
+La chiave privata dell'host **non è nel repo**: è nel backup (`netdac_dropbear_ecdsa_host_key`) e nella chiavetta nuova, in `ssh/`.
+
+Provato il 2026-11-24 sul PC organo, in un namespace con processi, mount e rete isolati (il kernel 4.4 del PC organo non può eseguire il root filesystem di NetDaC, che richiede almeno il 4.6). La prova ha usato BusyBox 1.22 e JACK 1.9.11 del PC organo, il driver `dummy` e il dropbear di NetDaC. Esito:
+
+- avvio, riquadro e `stato.txt` corretti;
+- `ssh` con la chiave del PC organo riuscito, con l'impronta prevista;
+- dopo `killall jackd` e dopo `killall jack_netsource`, riavvio e ricollegamento entro 5–10 s.
+
+**Non provato** su NetDaC: la scheda audio vera, la resa del riquadro sul monitor e la convivenza con `getty` su `tty1`.
+
+Gli script originali restano sulla chiavetta: il precedente `startup.sh` diventa `startup.sh.20261124`. Per tornare indietro basta copiarlo su `startup.sh`.
+
 ## Backup
 
 Sul PC Windows, in `C:\Users\andrea\Documents\backup-organo\` (fuori dal repo):
@@ -63,6 +88,8 @@ Sul PC Windows, in `C:\Users\andrea\Documents\backup-organo\` (fuori dal repo):
 |---|---|
 | `netdac-ricostruita-2026-11-24.img` | Primi 128 MiB della chiavetta (MBR + partizione FAT), ricostruiti a maggioranza dalle 7 letture. La copia del kernel in `boot/bzImage` è stata ripristinata da `netdac-pc`. MD5 `f7e68b224a815c921f2330a70e8b070d` |
 | `netdac-letture-grezze-2026-11-24.tar.gz` | Le 7 letture originali (`r1.img`…`r7.img`), per rifare l'analisi |
+| `netdac-nuova-2026-11-24.img` | L'immagine ricostruita più `proposta/startup.sh` e `ssh/` (con la chiave privata dell'host). È quella da scrivere sulla chiavetta nuova. MD5 `9153592a243cec7ad102598e212db27e` |
+| `netdac_dropbear_ecdsa_host_key` | Chiave privata dell'host NetDaC (formato dropbear) |
 
 MD5 dei file principali nell'immagine ricostruita:
 
@@ -79,7 +106,7 @@ c1ca9bc3a0f684e767134d3eb6c4e51e  grub/stage1
 Da Linux, con la chiavetta nuova come `/dev/sdX`. Controllare con `lsblk` che sia quella giusta, perché `dd` la cancella:
 
 ```sh
-sudo dd if=netdac-ricostruita-2026-11-24.img of=/dev/sdX bs=1M conv=fsync
+sudo dd if=netdac-nuova-2026-11-24.img of=/dev/sdX bs=1M conv=fsync   # oppure netdac-ricostruita-… per l'originale
 ```
 
 L'immagine copia anche l'MBR. GRUB legacy trova `stage2` per posizione sul disco, quindi la copia deve essere byte per byte, non file per file. L'UUID `1010-1010` resta uguale, quindi `rcS` trova la partizione.

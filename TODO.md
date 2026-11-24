@@ -10,8 +10,9 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 ## NetDaC (master, 10.0.0.100) — vedi `config/netdac/README.md`
 
 - [ ] **Urgente.** La chiavetta di NetDaC si sta degradando (letture instabili, anche in `libc`). Scrivere `netdac-ricostruita-2026-11-24.img` su una chiavetta nuova di marca, provarla su NetDaC e tenere la vecchia come riserva.
-- [ ] Accesso SSH a NetDaC con chiave (dropbear, root) per la dashboard e la manutenzione.
-- [ ] `startup.sh` di NetDaC più robusto e riquadro di stato sullo schermo (HDMI) a fine avvio.
+- [ ] Accesso SSH a NetDaC con chiave e `startup.sh` più robusto con riquadro di stato sull'HDMI: **pronti** in `config/netdac/proposta/` e nell'immagine `netdac-nuova-2026-11-24.img`, provati solo in simulazione. Da installare sulla chiavetta nuova e provare su NetDaC.
+- [ ] Dashboard: leggere `http://10.0.0.100/stato.txt` (o `ssh netdac cat /var/www/data/stato.txt`).
+- [ ] Orologio del PC organo indietro di quasi un mese (il 24/11 segnava il 27/10): batteria CMOS?
 - [ ] Con NetDaC acceso: modello della scheda audio (`aplay -l`), log su `http://10.0.0.100/jackd.txt`.
 - [ ] Chiedere perché nel 2018 i canali 1–6 sono stati portati tutti sulle uscite 3/4 (oggi l'organo esce in stereo).
 
