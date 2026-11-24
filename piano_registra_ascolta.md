@@ -2,7 +2,28 @@
 
 Autore: **Andrea Ballarin**
 
-Stato: **piano approvato** (2026-10-25). **Passo 0 superato** il 25/10 (risultati sotto). Prossimo passo: 1, la fase 2 della dashboard.
+Stato: **piano approvato** (2026-10-25). **Passo 0 superato** il 25/10 (risultati sotto). **24/11:** passo 1 a metà (ascolto del canale 16 attivo sul sistema vero; **comandi del canale 15 nel `.cmb` vero NON ancora aggiunti**), passi 2–4 scritti e provati (sotto), **non ancora installati** sul PC organo.
+
+## Realizzazione dei passi 2–4 (24/11)
+
+- **`organo/brani.py`**, il motore. Comandi `registra`, `ascolta N`, `ferma`, `azzera`, `ripara`. Ogni azione è un processo a sé in una sessione propria, con lo stato in RAM (`/run/user/1000/organo/registratore`, JSON). Una sola azione alla volta (lock). La procedura di arresto è unica e idempotente: ferma `aplaymidi`, rilascia le note, manda lo stato desiderato sul canale 15, attende la conferma dall'ascoltatore `registri.py` (3 s) e riprova una volta, poi FERMO o ERRORE. Vale anche la regola dello stato desiderato: un cambio di registri fatto dalla console durante l'ascolto vince. Brani in `organo/brani/N.mid` + `N.json`; le categorie si cambiano solo in `brani.CATEGORIE`.
+- **Una correzione al piano.** Quando l'ascolto si ferma perché l'organista suona, **non** si rilasciano tutte le note 36–96. Un rilascio arriverebbe a GrandOrgue sulla stessa tastiera e toglierebbe la nota che l'organista sta tenendo. Si rilasciano solo le note che il brano ha accese in quell'istante (calcolate dal file), esclusi i tasti premuti dall'organista. Negli altri arresti (fine, Ferma, riparazione) il rilascio resta completo.
+- **`organo/registra_ui.py`**, l'interfaccia dentro `splash.py`:
+  - barra rossa "REGISTRAZIONE IN CORSO m:ss" o blu "▶ titolo · m:ss / m:ss", con "■ Ferma" in alto a destra;
+  - in ERRORE il messaggio in chiaro con "Ho sistemato";
+  - pulsanti "Suona un brano" e "Registra e ascolta" accanto a "Chiudi";
+  - pannello con REGISTRA / FERMA E SALVA, elenco filtrabile, Ascolta, Nome (tastiera), Categoria (pulsanti grandi), Elimina con secondo clic di conferma;
+  - dopo 5 s di registrazione il pannello torna alla schermata principale;
+  - vista "Suona un brano" con i momenti e i riquadri ▶ (solo brani con categoria).
+- **Prove sul PC organo con GrandOrgue vero e una console simulata**, da `/tmp`, senza toccare la configurazione né la schermata in uso:
+  - file MIDI (2b): rilascio orfano, tasto tenuto alla fine, note doppie su Midi Through ignorate, placchette non salvate, stato iniziale in testa, cassa +1, registro prima della nota a parità di istante, silenzio iniziale tolto;
+  - ciclo (14/14): registra e salva; console suonata durante l'ascolto → fermato in **6 ms** e **nota dell'organista non rilasciata**; ascolto fino alla fine; Ferma a metà chiamato due volte; processo ucciso con `kill -9` e poi `ripara`; seconda registrazione rifiutata; registrazione senza note non salvata;
+  - ripristino che fallisce (2d) → ERRORE, nuove azioni rifiutate, "Ho sistemato" → FERMO;
+  - interfaccia: 13 schermate di una copia separata della schermata guidata passo per passo.
+- **Manca:**
+  - **i comandi del canale 15 nel `.cmb` vero** (passo 1). Senza, la riproduzione suona le note ma non rimette i registri del brano, e il ripristino riesce solo se i registri non sono cambiati;
+  - l'installazione sul PC organo e le prove in chiesa (verifiche 1, 4, 5, 6, 7);
+  - la documentazione (passo 5).
 
 ## Risultati del passo 0 (25/10, istanza di prova `fase0`, JACK `dummy`)
 

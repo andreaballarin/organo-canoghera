@@ -249,3 +249,5 @@ done
 
 kill $SORVEGLIANZA 2>/dev/null
 pkill -u "$(id -u)" -x alsa_out
+# Registra e ascolta: una riproduzione o registrazione in corso si chiude con la procedura di arresto
+python3 /home/grandorgue/organo/brani.py ferma >>"$LOGDIR/brani.log" 2>&1 9>&-

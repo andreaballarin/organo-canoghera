@@ -27,6 +27,7 @@ except ImportError:         # senza psutil la riga "Computer" mostra solo "—"
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Gdk
+from registra_ui import RegistraUI      # noqa: E402  "Registra e ascolta" (piano_registra_ascolta.md)
 
 # --- Impostazioni -------------------------------------------------------------
 CHIESA = "Santa Caterina · Ca' Noghera"
@@ -292,7 +293,7 @@ class Scatti:
         return len(self.tempi)
 
 
-class Splash:
+class Splash(RegistraUI):
     def __init__(self):
         self.m = {"titolo": "Avvio dell'organo…", "colore": BLU, "passi": [], "barra": None,
                   "riquadro": None, "organo": ""}
@@ -306,7 +307,6 @@ class Splash:
         self.porte = None
         self.go = None
         self.titoli = []
-        self.pulsante = None        # (x, y, larghezza, altezza) di "Chiudi", calcolato da disegna
         # pannello di stato
         self.netdac = Netdac()
         self.netdac.start()
@@ -346,6 +346,7 @@ class Splash:
         self.area.connect("button-press-event", self.clic)
         self.win.add(self.area)
         self.win.fullscreen()
+        self.init_registra()
         self.win.show_all()
         self.aggiorna()
         GLib.timeout_add(500, self.aggiorna)
@@ -495,11 +496,15 @@ class Splash:
             log("stato: " + m["titolo"])
             if self.primo_pronto is not None and m["colore"] in (ROSSO, GIALLO):
                 self.allarmi.append((m["ora"], m["titolo"]))
+            if m.get("righe") is not None:
+                m["eventi"] = list(self.eventi)
         if t - self.ultimo_riepilogo >= RIEPILOGO_OGNI:
             self.ultimo_riepilogo = t
             self.riepilogo()
-            if m.get("righe") is not None:
-                m["eventi"] = list(self.eventi)
+        # Registra e ascolta: dopo gli eventi, così la barra rossa/blu non riempie il registro degli allarmi
+        self.aggiorna_registra(t, m, bool((m.get("registri") or {}).get("noto")), t)
+        if m.get("righe") is None and self.vista != "principale":
+            self.vai("principale")          # organo non pronto: niente pannelli
         if m != self.m:
             self.m = m
             self.area.queue_draw()
@@ -717,12 +722,17 @@ class Splash:
         return True
 
     def clic(self, widget, ev):
-        if self.pulsante:
-            x, y, larg, alt = self.pulsante
+        for x, y, larg, alt, azione in reversed(self.zone):     # l'ultimo disegnato sta sopra
             if x <= ev.x <= x + larg and y <= ev.y <= y + alt:
-                log("chiuso con il pulsante")
-                Gtk.main_quit()
+                azione()
+                self.aggiorna()
+                self.area.queue_draw()
+                break
         return True
+
+    def chiudi(self):
+        log("chiuso con il pulsante")
+        Gtk.main_quit()
 
     # --- Disegno --------------------------------------------------------------
     @staticmethod
@@ -764,37 +774,41 @@ class Splash:
                 self.disegna_audio(cr)
                 return False
 
-        # Intestazione
+        self.zone = []
+
+        # Intestazione; a destra la chiesa, oppure "Ferma" durante registrazione e ascolto
         cr.set_source_rgb(*m["colore"])
         cr.arc(70, 75, 24, 0, 2 * math.pi)
         cr.fill()
         size = 64 if len(m["titolo"]) <= 20 else (56 if len(m["titolo"]) <= 28 else 46)
         self.testo(cr, 120, 75 + size * 0.36, m["titolo"], size, m["colore"], True)
-        self.testo(cr, w - 560, 72, CHIESA, 34, TESTO)
-        sotto = (m["organo"] + " · " if m["organo"] else "") + m.get("ora", "")
-        self.testo(cr, w - 560, 118, sotto, 26, TENUE)
+        if not self.pulsanti_intestazione(cr, w):
+            self.testo(cr, w - 560, 72, CHIESA, 34, TESTO)
+            sotto = (m["organo"] + " · " if m["organo"] else "") + m.get("ora", "")
+            self.testo(cr, w - 560, 118, sotto, 26, TENUE)
         cr.set_source_rgb(*LINEA)
         cr.rectangle(40, 140, w - 80, 2)
         cr.fill()
 
-        if m.get("righe") is not None:
+        if m.get("righe") is not None and self.vista in ("pannello", "categoria", "nome"):
+            self.rett_audio = None
+            self.disegna_registra(cr, w, h, adesso())
+        elif m.get("righe") is not None and self.vista == "suona":
+            self.rett_audio = None
+            self.disegna_suona(cr, w, h)
+        elif m.get("righe") is not None:
             self.disegna_pannello(cr, w, h)
+            self.pulsanti_principale(cr, w, h)
         else:
             self.disegna_avvio(cr, w)
 
-        # Pulsante "Chiudi" in basso a destra: chiude solo questa schermata, l'organo resta acceso
-        larg, alt = 260, 84
-        x, y = w - larg - 50, h - alt - 50
-        self.pulsante = (x, y, larg, alt)
-        cr.set_source_rgb(0.18, 0.20, 0.22)
-        cr.rectangle(x, y, larg, alt)
-        cr.fill()
-        cr.set_source_rgb(*TENUE)
-        cr.set_line_width(2)
-        cr.rectangle(x, y, larg, alt)
-        cr.stroke()
-        self.testo(cr, x + 62, y + 55, "Chiudi", 36, TESTO)
-        self.testo(cr, 50, h - 70, "Per riaprire questa schermata: icona «Stato organo» sul desktop.", 24, TENUE)
+        # In basso a destra: "Chiudi" chiude solo questa schermata (l'organo resta acceso);
+        # nei pannelli è "Indietro" e torna alla schermata principale
+        if self.vista == "principale":
+            self.pulsante(cr, w - 310, h - 134, 260, 84, "Chiudi", TENUE, self.chiudi, 36)
+            self.testo(cr, 50, h - 70, "Per riaprire questa schermata: icona «Stato organo» sul desktop.", 24, TENUE)
+        else:
+            self.pulsante(cr, w - 310, h - 134, 260, 84, "Indietro", TENUE, lambda: self.vai("principale"), 36)
         return False
 
     def disegna_pannello(self, cr, w, h):
