@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
-# Splash di avvio dell'organo: mostra a schermo intero i passi dell'avvio
-# (sistema audio, collegamento con l'impianto, caricamento dell'organo) e i
-# problemi in chiaro. Lanciato da startup.sh; si chiude da solo a organo pronto.
-# Con --manuale (icona "Stato organo" sul desktop) resta aperto finché non si
-# preme "Chiudi". Solo lettura: non comanda né JACK né GrandOrgue, quindi si può
-# chiudere e riaprire in qualsiasi momento.
+# Schermata dell'organo a schermo intero (piano_dashboard.md, fase 1).
+# All'avvio mostra i passi (sistema audio, collegamento con l'impianto, caricamento
+# dell'organo); a organo pronto diventa il pannello di stato: impianto audio (NetDaC),
+# organo, suono (scatti), cuffie, tastiere, computer, con i problemi in chiaro e gli
+# ultimi eventi. Lanciata da startup.sh, oppure con --manuale dall'icona "Stato organo".
+# Resta aperta finché non si preme "Chiudi". Solo lettura: non comanda né JACK né
+# GrandOrgue, quindi si può chiudere e riaprire in qualsiasi momento.
 # Python 3.5 + GTK 3.18 (niente f-string).
 # Autore: Andrea Ballarin
+import collections
 import fcntl
 import math
 import os
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
+
+try:
+    import psutil
+except ImportError:         # senza psutil la riga "Computer" mostra solo "—"
+    psutil = None
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -35,6 +44,17 @@ STABILE = 3             # secondi di condizioni "pronto" continue prima di crede
                         # apre le porte audio circa 1 s prima di mostrare la finestra di caricamento
 ERRORE_PER = 15         # secondi del messaggio di errore prima di lasciare vedere la finestra
 SPINNER_MS = 80         # ogni quanto ruota lo spinner del passo in corso (ridisegna solo lui)
+
+# Pannello di stato (organo pronto)
+NETDAC = "http://10.0.0.100/stato.txt"      # stato del computer dell'impianto audio
+NETDAC_OGNI = 5                             # secondi tra due letture
+NETDAC_VECCHIO = 15                         # oltre, il dato non vale più (piano §6.5)
+JACKD_LOG = os.path.expanduser("~/.log/organo/jackd.log")
+CUFFIE = os.path.join(os.path.dirname(STATO), "cuffie")     # scritto da startup.sh
+SCATTI_ATTENZIONE = 2   # blocchi audio persi al minuto (piano §6.3)
+SCATTI_PROBLEMA = 10
+MEMORIA_MIN = 500 * 2 ** 20
+CARICO_MAX = 90         # % di CPU media su 5 s
 
 FONT = "DejaVu Sans"
 SFONDO = (0.07, 0.08, 0.10)
@@ -128,6 +148,94 @@ def finestre_grandorgue():
     return titoli
 
 
+def tastiere():
+    """Nomi dei dispositivi MIDI della console: client ALSA del kernel, esclusi System e Midi Through."""
+    nomi = []
+    try:
+        with open("/proc/asound/seq/clients") as f:
+            for r in f:
+                if r.startswith("Client") and "[Kernel]" in r:
+                    nome = r.split('"')[1]
+                    if nome not in ("System", "Midi Through"):
+                        nomi.append(nome)
+    except (OSError, IndexError):
+        pass
+    return nomi
+
+
+def cuffie():
+    try:
+        with open(CUFFIE) as f:
+            return f.read().strip()         # "inserite" / "staccate"
+    except OSError:
+        return None
+
+
+class Netdac(threading.Thread):
+    """Legge ogni NETDAC_OGNI secondi lo stato del computer dell'impianto audio (chiave=valore)."""
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.dati = None
+        self.quando = None          # adesso() dell'ultima lettura riuscita
+        self.visto = False          # letto almeno una volta: solo allora la sua assenza è un problema
+
+    def run(self):
+        while True:
+            try:
+                with urllib.request.urlopen(NETDAC, timeout=2) as r:
+                    testo = r.read().decode("utf-8", "replace")
+                self.dati = dict(x.split("=", 1) for x in testo.splitlines() if "=" in x)
+                self.quando = adesso()
+                self.visto = True
+            except Exception:       # rete giù, NetDaC spento o con il vecchio startup.sh
+                pass
+            time.sleep(NETDAC_OGNI)
+
+    def fresco(self, t):
+        return self.dati if self.quando is not None and t - self.quando < NETDAC_VECCHIO else None
+
+
+class Scatti:
+    """Blocchi audio persi nell'ultimo minuto: righe "xrun" nuove nel log di jackd del PC organo
+    più l'aumento del contatore di NetDaC. Quelli precedenti all'apertura della schermata non contano."""
+    def __init__(self):
+        self.pos = None
+        self.netdac_prec = None
+        self.tempi = collections.deque()
+        self.totale = 0
+
+    def leggi_log(self, t):
+        try:
+            dim = os.path.getsize(JACKD_LOG)
+            if self.pos is None or dim < self.pos:      # prima lettura, o log ruotato da startup.sh
+                self.pos = dim if self.pos is None else 0
+            with open(JACKD_LOG, errors="replace") as f:
+                f.seek(self.pos)
+                nuove = f.read()
+                self.pos = f.tell()
+        except OSError:
+            return
+        self.aggiungi(t, sum(1 for r in nuove.splitlines() if "xrun" in r.lower()))
+
+    def netdac(self, t, valore):
+        try:
+            v = int(valore)
+        except (TypeError, ValueError):
+            return
+        if self.netdac_prec is not None and v >= self.netdac_prec:   # minore = NetDaC riavviato
+            self.aggiungi(t, v - self.netdac_prec)
+        self.netdac_prec = v
+
+    def aggiungi(self, t, n):
+        self.tempi.extend([t] * n)
+        self.totale += n
+
+    def al_minuto(self, t):
+        while self.tempi and t - self.tempi[0] > 60:
+            self.tempi.popleft()
+        return len(self.tempi)
+
+
 class Splash:
     def __init__(self):
         self.m = {"titolo": "Avvio dell'organo…", "colore": BLU, "passi": [], "barra": None,
@@ -140,6 +248,20 @@ class Splash:
         self.porte = None
         self.titoli = []
         self.pulsante = None        # (x, y, larghezza, altezza) di "Chiudi", calcolato da disegna
+        # pannello di stato
+        self.netdac = Netdac()
+        self.netdac.start()
+        self.scatti = Scatti()
+        self.tastiere = []
+        self.tastiere_viste = set()
+        self.cuffie = None
+        self.carico = None
+        self.memoria = None
+        self.ultimo_computer = 0
+        self.eventi = collections.deque(maxlen=3)
+        self.ultimo_titolo = None
+        if psutil:
+            psutil.cpu_percent(None)        # la prima chiamata fa solo da riferimento
 
         self.win = Gtk.Window(title="Stato organo" if MANUALE else "Avvio organo")
         self.win.set_keep_above(True)
@@ -170,6 +292,17 @@ class Splash:
                 if ti not in self.titoli_visti:
                     self.titoli_visti.add(ti)
                     log("finestra di GrandOrgue: %r" % ti)
+            self.scatti.leggi_log(t)
+            nd = self.netdac.fresco(t)
+            if nd:
+                self.scatti.netdac(t, nd.get("xrun"))
+            self.tastiere = tastiere()
+            self.tastiere_viste.update(self.tastiere)
+            self.cuffie = cuffie()
+            if psutil and t - self.ultimo_computer >= 5:     # media su 5 s, arrotondata: meno ridisegni
+                self.ultimo_computer = t
+                self.carico = int(round(psutil.cpu_percent(None) / 5.0) * 5)
+                self.memoria = psutil.virtual_memory().available
         porte = self.porte
         go = pid_grandorgue()
         jack_ok = porte is not None
@@ -222,13 +355,12 @@ class Splash:
             if t - self.errore_da > ERRORE_PER and not MANUALE:
                 Gtk.main_quit()
         elif go_ok:
-            m.update(titolo="ORGANO PRONTO", colore=VERDE,
-                     riquadro=(["Puoi suonare."], None) if MANUALE else None)
             if self.pronto_da is None:
                 self.pronto_da = t
                 log("organo pronto")
-            elif t - self.pronto_da > PRONTO_PER and not MANUALE:
-                Gtk.main_quit()
+            titolo, colore, riquadro, righe = self.pannello(t, master_ok, m["organo"], st)
+            m.update(titolo=titolo, colore=colore, riquadro=riquadro, righe=righe, passi=[],
+                     eventi=list(self.eventi))
         elif fase == "chiuso":
             if not MANUALE:
                 Gtk.main_quit()
@@ -242,6 +374,10 @@ class Splash:
         elif not vivo(st.get("startup", "")):
             m.update(titolo="STATO NON DISPONIBILE", colore=GRIGIO,
                      riquadro=(["L'avvio dell'organo si è interrotto.",
+                                "Spegni e riaccendi il computer dell'organo."], None))
+        elif self.pronto_da is not None and not jack_ok:      # era pronto e JACK non risponde più
+            m.update(titolo="IL SISTEMA AUDIO NON RISPONDE", colore=ROSSO,
+                     riquadro=(["L'organo potrebbe non suonare.",
                                 "Spegni e riaccendi il computer dell'organo."], None))
         elif jack_ok and not master_ok:
             attesa = t - float(st.get("inizio", t)) if fase == "attesa_master" else 0
@@ -257,16 +393,123 @@ class Splash:
             m.update(titolo="L'ORGANO SI È RIAVVIATO", colore=GIALLO,
                      riquadro=(["Attendi il caricamento (circa 1 minuto).",
                                 "Se succede di nuovo, chiama il tecnico."], None))
+        elif self.pronto_da is not None and go and master_ok and not in_caricamento:
+            # escluso da JACK dopo un riavvio del master: startup.sh lo fa ripartire entro 10 s
+            m.update(titolo="L'ORGANO SI STA RICOLLEGANDO", colore=GIALLO,
+                     riquadro=(["Attendi: riparte da solo in circa 2 minuti.",
+                                "Se non riparte, spegni e riaccendi il computer dell'organo."], None))
         elif master_ok:
             m.update(titolo="Caricamento dell'organo…", colore=BLU,
                      riquadro=(["Attendi circa 1 minuto."], None))
         else:
             m.update(titolo="Avvio dell'organo…", colore=BLU)
 
+        if m["titolo"] != self.ultimo_titolo:          # ogni cambio di stato è un evento
+            self.ultimo_titolo = m["titolo"]
+            self.eventi.append((m["ora"], m["titolo"], m["colore"]))
+            log("stato: " + m["titolo"])
+            if m.get("righe") is not None:
+                m["eventi"] = list(self.eventi)
         if m != self.m:
             self.m = m
             self.area.queue_draw()
         return True
+
+    def pannello(self, t, master_ok, organo, st):
+        """Righe del pannello (simbolo, colore, etichetta, valore, dettaglio) e il problema più grave."""
+        righe, problemi = [], []        # problemi: (gravità 2 = rosso / 1 = giallo, titolo, riquadro)
+        ok = lambda et, val, det="": righe.append(("✓", VERDE, et, val, det))
+        no = lambda et, val, det="": righe.append(("—", GRIGIO, et, val, det))
+        attenzione = lambda et, val, det="": righe.append(("⚠", GIALLO, et, val, det))
+        guasto = lambda et, val, det="": righe.append(("✗", ROSSO, et, val, det))
+        casse = (["Controlla che il %s sia acceso." % IMPIANTO,
+                  "Controlla il cavo di rete tra i due computer.",
+                  "Il suono torna da solo quando il collegamento riprende."], None)
+
+        # Impianto audio (NetDaC)
+        nd = self.netdac.fresco(t)
+        if nd:
+            male = [nome for chiave, nome in (("jack", "audio"), ("ricezione", "ricezione"),
+                                              ("uscite", "uscite"), ("scheda_stato", "scheda"),
+                                              ("pc_organo_ping", "rete")) if nd.get(chiave) != "OK"]
+            det = "%s · rete %s Mb/s · riavvii automatici %s" % (
+                nd.get("scheda", "?"), nd.get("velocita_mbs") or "?", nd.get("riavvii", "?"))
+            if male:
+                guasto("Impianto audio", "problema: " + ", ".join(male), det)
+                problemi.append((2, "LE CASSE NON RICEVONO IL SUONO",
+                                 (["Spegni e riaccendi il %s." % IMPIANTO,
+                                   "Attendi un minuto: l'organo si ricollega da solo."],
+                                  "Impianto audio: " + ", ".join(male))))
+            else:
+                ok("Impianto audio", "collegato", det)
+        elif self.netdac.visto:
+            guasto("Impianto audio", "non risponde", "nessuna notizia da %d s" % (t - self.netdac.quando))
+            problemi.append((2, "LE CASSE NON RICEVONO IL SUONO", casse))
+        else:
+            no("Impianto audio", "stato non disponibile", "nessuna risposta da " + NETDAC)
+        if not master_ok:
+            problemi.append((2, "LE CASSE NON RICEVONO PIÙ IL SUONO", casse))
+
+        # Organo
+        riavvii = st.get("riavvii", "0") or "0"
+        ok("Organo", "%s caricato" % (organo or "organo"),
+           "" if riavvii == "0" else "riavviato %s volte dopo un errore" % riavvii)
+
+        # Suono: blocchi persi
+        s = self.scatti.al_minuto(t)
+        det = "blocchi persi nell'ultimo minuto: %d · da quando è aperta la schermata: %d" % (s, self.scatti.totale)
+        if s > SCATTI_PROBLEMA:
+            guasto("Suono", "si interrompe", det)
+            problemi.append((2, "IL SUONO SI INTERROMPE",
+                             (["Evita i registri pieni finché non migliora.",
+                               "Avvisa il tecnico dopo la messa."], None)))
+        elif s > SCATTI_ATTENZIONE:
+            attenzione("Suono", "piccoli scatti", det)
+            problemi.append((1, "IL SUONO PUÒ AVERE PICCOLI SCATTI",
+                             (["Puoi continuare a suonare.",
+                               "Se peggiora, avvisa il tecnico dopo la messa."], None)))
+        else:
+            ok("Suono", "regolare", det)
+
+        # Cuffie
+        if self.cuffie == "inserite":
+            attenzione("Cuffie", "inserite: le casse della chiesa sono spente")
+            problemi.append((1, "CUFFIE INSERITE: CASSE SPENTE",
+                             (["Togli le cuffie dalla presa verde dietro il computer per suonare in chiesa."], None)))
+        elif self.cuffie == "staccate":
+            ok("Cuffie", "staccate")
+        else:
+            no("Cuffie", "—")
+
+        # Tastiere (solo un dispositivo sparito è un guasto: non usarlo non vuol dire niente)
+        mancanti = sorted(self.tastiere_viste - set(self.tastiere))
+        if mancanti:
+            attenzione("Tastiere", "scollegata: " + ", ".join(mancanti), ", ".join(self.tastiere))
+            problemi.append((1, "UNA TASTIERA È STATA SCOLLEGATA",
+                             (["Controlla che i cavi USB della console siano inseriti.",
+                               "Prova a premere un tasto."], "Dispositivo sparito: " + ", ".join(mancanti))))
+        elif self.tastiere:
+            n = len(self.tastiere)
+            ok("Tastiere", "1 collegata" if n == 1 else "%d collegate" % n, ", ".join(self.tastiere))
+        else:
+            no("Tastiere", "nessuna rilevata")
+
+        # Computer
+        if self.carico is None:
+            no("Computer", "—")
+        else:
+            val = "carico %d%% · memoria libera %.1f GB" % (self.carico, self.memoria / 2.0 ** 30)
+            if self.carico > CARICO_MAX or self.memoria < MEMORIA_MIN:
+                attenzione("Computer", val)
+                problemi.append((1, "IL COMPUTER DELL'ORGANO È SOTTO SFORZO",
+                                 (["Puoi continuare.", "Avvisa il tecnico dopo la messa."], None)))
+            else:
+                ok("Computer", val)
+
+        if problemi:
+            gravita, titolo, riquadro = max(problemi, key=lambda p: p[0])   # a parità, il primo
+            return titolo, ROSSO if gravita == 2 else GIALLO, riquadro, righe
+        return "ORGANO PRONTO", VERDE, None, righe
 
     def anima(self):
         """Ridisegna solo il quadratino dello spinner dei passi in corso."""
@@ -322,7 +565,7 @@ class Splash:
         cr.set_source_rgb(*m["colore"])
         cr.arc(70, 75, 24, 0, 2 * math.pi)
         cr.fill()
-        size = 64 if len(m["titolo"]) <= 20 else 56
+        size = 64 if len(m["titolo"]) <= 20 else (56 if len(m["titolo"]) <= 28 else 46)
         self.testo(cr, 120, 75 + size * 0.36, m["titolo"], size, m["colore"], True)
         self.testo(cr, w - 560, 72, CHIESA, 34, TESTO)
         sotto = (m["organo"] + " · " if m["organo"] else "") + m.get("ora", "")
@@ -331,6 +574,55 @@ class Splash:
         cr.rectangle(40, 140, w - 80, 2)
         cr.fill()
 
+        if m.get("righe") is not None:
+            self.disegna_pannello(cr, w, h)
+        else:
+            self.disegna_avvio(cr, w)
+
+        # Pulsante "Chiudi" in basso a destra: chiude solo questa schermata, l'organo resta acceso
+        larg, alt = 260, 84
+        x, y = w - larg - 50, h - alt - 50
+        self.pulsante = (x, y, larg, alt)
+        cr.set_source_rgb(0.18, 0.20, 0.22)
+        cr.rectangle(x, y, larg, alt)
+        cr.fill()
+        cr.set_source_rgb(*TENUE)
+        cr.set_line_width(2)
+        cr.rectangle(x, y, larg, alt)
+        cr.stroke()
+        self.testo(cr, x + 62, y + 55, "Chiudi", 36, TESTO)
+        self.testo(cr, 50, h - 70, "Per riaprire questa schermata: icona «Stato organo» sul desktop.", 24, TENUE)
+        return False
+
+    def disegna_pannello(self, cr, w, h):
+        """Organo pronto: eventuale riquadro del problema, righe di stato, ultimi eventi."""
+        m = self.m
+        y = 190
+        compatte = bool(m["riquadro"])
+        if compatte:
+            y = self.disegna_riquadro(cr, w, y - 10) + 70
+        alto, f_et, f_val = (54, 30, 28) if compatte else (100, 42, 38)
+        x_val = 200 + (330 if compatte else 450)
+        for simbolo, colore, etichetta, valore, dettaglio in m["righe"]:
+            self.testo(cr, 120, y, simbolo, f_et, colore, True)
+            self.testo(cr, 200, y, etichetta, f_et, TESTO, True)
+            self.testo(cr, x_val, y, valore, f_val, TESTO if colore in (VERDE, GRIGIO) else colore)
+            if dettaglio and not compatte:
+                self.testo(cr, x_val, y + 36, dettaglio, 24, TENUE)
+            y += alto
+        # Ultimi eventi, il più recente in basso
+        y = h - 90 - 38 * len(m.get("eventi", []))
+        for ora, titolo, colore in m.get("eventi", []):
+            self.testo(cr, 50, y, ora, 26, TENUE)
+            cr.set_source_rgb(*colore)
+            cr.new_path()
+            cr.arc(145, y - 9, 8, 0, 2 * math.pi)
+            cr.fill()
+            self.testo(cr, 170, y, titolo.capitalize(), 26, TENUE)
+            y += 38
+
+    def disegna_avvio(self, cr, w):
+        m = self.m
         # Passi dell'avvio
         y = 260
         for i, (testo_passo, stato) in enumerate(m["passi"]):
@@ -352,42 +644,31 @@ class Splash:
             cr.rectangle(x0, y - 40, larg * m["barra"], alt)
             cr.fill()
         y += 40
-
-        # Riquadro con cosa fare
         if m["riquadro"]:
-            righe, nota = m["riquadro"]
-            problema = m["colore"] in (ROSSO, GIALLO, GRIGIO)
-            alto = 110 + 60 * len(righe) + (50 if (problema and TECNICO) or nota else 0)
-            if problema:
-                cr.set_source_rgb(*m["colore"])
-                cr.set_line_width(4)
-                cr.rectangle(50, y, w - 100, alto)
-                cr.stroke()
-                self.testo(cr, 90, y + 60, "COSA FARE", 30, m["colore"], True)
-            yy = y + (120 if problema else 50)
-            for i, r in enumerate(righe):
-                prefisso = "%d.  " % (i + 1) if problema and len(righe) > 1 else ""
-                self.testo(cr, 90, yy, prefisso + r, 36, TESTO)
-                yy += 60
-            if nota:
-                self.testo(cr, 90, yy, nota, 24, TENUE)
-            elif problema and TECNICO:
-                self.testo(cr, 90, yy, "Se non si risolve: chiama il tecnico — " + TECNICO, 26, TENUE)
+            self.disegna_riquadro(cr, w, y)
 
-        # Pulsante "Chiudi" in basso a destra: chiude solo questa schermata, l'organo resta acceso
-        larg, alt = 260, 84
-        x, y = w - larg - 50, h - alt - 50
-        self.pulsante = (x, y, larg, alt)
-        cr.set_source_rgb(0.18, 0.20, 0.22)
-        cr.rectangle(x, y, larg, alt)
-        cr.fill()
-        cr.set_source_rgb(*TENUE)
-        cr.set_line_width(2)
-        cr.rectangle(x, y, larg, alt)
-        cr.stroke()
-        self.testo(cr, x + 62, y + 55, "Chiudi", 36, TESTO)
-        self.testo(cr, 50, h - 70, "Per riaprire questa schermata: icona «Stato organo» sul desktop.", 24, TENUE)
-        return False
+    def disegna_riquadro(self, cr, w, y):
+        """Riquadro "cosa fare" a partire da y; restituisce la y del bordo inferiore."""
+        m = self.m
+        righe, nota = m["riquadro"]
+        problema = m["colore"] in (ROSSO, GIALLO, GRIGIO)
+        alto = 110 + 60 * len(righe) + (50 if (problema and TECNICO) or nota else 0)
+        if problema:
+            cr.set_source_rgb(*m["colore"])
+            cr.set_line_width(4)
+            cr.rectangle(50, y, w - 100, alto)
+            cr.stroke()
+            self.testo(cr, 90, y + 60, "COSA FARE", 30, m["colore"], True)
+        yy = y + (120 if problema else 50)
+        for i, r in enumerate(righe):
+            prefisso = "%d.  " % (i + 1) if problema and len(righe) > 1 else ""
+            self.testo(cr, 90, yy, prefisso + r, 36, TESTO)
+            yy += 60
+        if nota:
+            self.testo(cr, 90, yy, nota, 24, TENUE)
+        elif problema and TECNICO:
+            self.testo(cr, 90, yy, "Se non si risolve: chiama il tecnico — " + TECNICO, 26, TENUE)
+        return y + alto
 
 
 def unica_istanza():

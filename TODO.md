@@ -28,7 +28,7 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 ## Prova in chiesa con il master vero
 
 - [ ] Avvio completo con netone: il log deve dire "master collegato" e "avvio GrandOrgue".
-- [ ] Riavvio del master a organo acceso: le porte si ricreano? Il ricollegamento automatico funziona?
+- [ ] Riavvio del master a organo acceso. **A casa il 24/11:** al primo riavvio di NetDaC (dopo una caduta del cavo e un altro riavvio) JACK ha **escluso GrandOrgue** ("ProcessWriteSlaves error"): processo vivo, nessuna porta, organo muto. Al secondo, dopo un riavvio pulito della catena, tutto è tornato da solo in 36 s. Ora `startup.sh` chiude con `kill -9` un GrandOrgue senza porte da 10 s (con il master presente) e lo fa ripartire: **ripiego non ancora visto entrare in funzione**. In chiesa: ripetere il riavvio del master più volte.
 - [ ] Cuffie: latenza con blocchi da 256 campioni, muto automatico dell'impianto.
 - [x] Raccogliere le informazioni sul master (audit §8.8): risposte in audit §8.9, dalla chiavetta (24/11). Manca il modello della scheda audio.
 - [ ] Alla console: placchette e pistoni presenti, uso dei tasti acuti, ascolto delle divisioni (audit registri §8).

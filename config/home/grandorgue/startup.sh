@@ -136,6 +136,7 @@ avvia_alsa_out() {
 sorveglianza() {
     stato=""
     avviso=""
+    senza_porte=0
     trap '[ -n "$avviso" ] && kill $avviso; exit 0' TERM
     while :; do
         pgrep -u "$(id -u)" -x alsa_out >/dev/null || avvia_alsa_out
@@ -144,15 +145,35 @@ sorveglianza() {
             precedente=$stato
             stato=$nuovo
             log "cuffie $stato"
+            echo $stato > "$STATODIR/cuffie"     # letto dalla schermata dell'organo
             [ -n "$avviso" ] && kill $avviso 2>/dev/null
             avviso=""
-            if [ $stato = inserite ]; then
+            # Con la schermata aperta l'avviso lo dà lei (zenity finirebbe dietro, nascosto)
+            if pgrep -u "$(id -u)" -f "^python3 $SPLASH" >/dev/null; then
+                :
+            elif [ $stato = inserite ]; then
                 zenity --warning --no-wrap --title="Organo" \
                     --text="CUFFIE INSERITE\n\nL'impianto della chiesa è in muto.\nStaccare le cuffie per riattivarlo." 9>&- &
                 avviso=$!
             elif [ -n "$precedente" ]; then      # all'avvio, senza cuffie, niente avviso
                 notify-send "Organo" "Cuffie staccate: impianto della chiesa attivo" 9>&-
             fi
+        fi
+        # Quando il master si riavvia, JACK può escludere GrandOrgue ("ProcessWriteSlaves error",
+        # visto il 24/11): il processo resta vivo ma muto. Dopo 10 s senza porte, con il master
+        # presente, lo si chiude con un errore: il ciclo in fondo lo riavvia come dopo un crash.
+        porte=$(jack_lsp 2>/dev/null)
+        pid_go=$(pgrep -u "$(id -u)" -x GrandOrgue | head -1)
+        if [ -n "$pid_go" ] && [ "$(ps -o etimes= -p "$pid_go" | tr -d ' ')" -gt 120 ] &&
+           echo "$porte" | grep -q '^system:playback' && ! echo "$porte" | grep -q '^GrandOrgue:'; then
+            senza_porte=$((senza_porte + 1))
+            if [ $senza_porte -ge 5 ]; then
+                log "GrandOrgue senza porte JACK da 10 s: lo chiudo per farlo ripartire"
+                kill -9 "$pid_go"
+                senza_porte=0
+            fi
+        else
+            senza_porte=0
         fi
         coppie=$(jack_lsp -c 2>/dev/null | awk '/^[^ ]/ { p = $0; next } { sub(/^ +/, ""); print p "|" $0 }')
         for i in 0 1 2 3; do
