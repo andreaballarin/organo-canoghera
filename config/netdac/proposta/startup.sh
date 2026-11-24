@@ -49,6 +49,8 @@ if mount -o ro /dev/disk/by-uuid/1010-1010 /mnt 2>/dev/null; then
     umount /mnt
 fi
 log "SSH: $CHIAVI chiavi autorizzate"
+# dropbear cerca il nome di chi si collega; senza un DNS che risponda aspetta 20 s. Con /etc/hosts è immediato.
+i=1; while [ $i -lt 255 ]; do echo "10.0.0.$i lan-$i"; i=$((i+1)); done >> /etc/hosts
 
 # Rete: aspetta la scheda di rete e il cavo, ma non all'infinito
 n=0; while [ ! -e /sys/class/net/eth0 ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done

@@ -76,7 +76,12 @@ Provato il 2026-11-24 sul PC organo, in un namespace con processi, mount e rete 
 - `ssh` con la chiave del PC organo riuscito, con l'impronta prevista;
 - dopo `killall jackd` e dopo `killall jack_netsource`, riavvio e ricollegamento entro 5–10 s.
 
-**Non provato** su NetDaC: la scheda audio vera, la resa del riquadro sul monitor e la convivenza con `getty` su `tty1`.
+**Su NetDaC vero** (24/11, sera, chiavetta Kingston DataTraveler 3.0 da 32 GB):
+
+- Scheda audio: **Asus Xonar STX II + H6** (`AV200 - Xonar STX II+H6`, 8 uscite), JACK 1.9.10.
+- Tutti gli 8 collegamenti sono riusciti, il PC organo si è collegato (`net.txt`: "Connected :-)") e `ssh netdac` funziona con la chiave.
+- Un difetto trovato e corretto: dropbear cerca il nome del client e, senza un DNS che risponda (connman mette `nameserver 127.0.0.1`), aspettava **20 s** prima di rispondere. Ora `startup.sh` mette in `/etc/hosts` tutti gli indirizzi 10.0.0.x, e la connessione è immediata (0,2 s).
+- Ancora da verificare: la resa del riquadro sul monitor e la convivenza con `getty` su `tty1`.
 
 Gli script originali restano sulla chiavetta: il precedente `startup.sh` diventa `startup.sh.20261124`. Per tornare indietro basta copiarlo su `startup.sh`.
 
@@ -88,7 +93,7 @@ Sul PC Windows, in `C:\Users\andrea\Documents\backup-organo\` (fuori dal repo):
 |---|---|
 | `netdac-ricostruita-2026-11-24.img` | Primi 128 MiB della chiavetta (MBR + partizione FAT), ricostruiti a maggioranza dalle 7 letture. La copia del kernel in `boot/bzImage` è stata ripristinata da `netdac-pc`. MD5 `f7e68b224a815c921f2330a70e8b070d` |
 | `netdac-letture-grezze-2026-11-24.tar.gz` | Le 7 letture originali (`r1.img`…`r7.img`), per rifare l'analisi |
-| `netdac-nuova-2026-11-24.img` | L'immagine ricostruita più `proposta/startup.sh` e `ssh/` (con la chiave privata dell'host). È quella da scrivere sulla chiavetta nuova. MD5 `9153592a243cec7ad102598e212db27e` |
+| `netdac-nuova-2026-11-24.img` | L'immagine ricostruita più `proposta/startup.sh` e `ssh/` (con la chiave privata dell'host). È quella da scrivere sulla chiavetta nuova. MD5 `e8c457e1eadcdcd9801e56b80500a989` (riletta dalla Kingston il 24/11, con la correzione di `/etc/hosts`) |
 | `netdac_dropbear_ecdsa_host_key` | Chiave privata dell'host NetDaC (formato dropbear) |
 
 MD5 dei file principali nell'immagine ricostruita:
