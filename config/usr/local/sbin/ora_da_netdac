@@ -1,0 +1,13 @@
+#!/bin/sh
+# Il PC organo ha la batteria CMOS scarica: a ogni accensione l'orologio riparte dall'ora dell'ultimo spegnimento.
+# Se è sbagliato di più di un giorno rispetto a NetDaC (10.0.0.100), prende l'ora da lì.
+# NetDaC tiene l'ora italiana nell'RTC senza cambio estate/inverno: può sbagliare di un'ora, quindi si corregge solo uno scarto grande.
+# Lanciato da /etc/cron.d/ora-da-netdac. Autore: Andrea Ballarin
+
+ora=$(wget -q -T 5 -t 1 -O - http://10.0.0.100/stato.txt | sed -n 's/^ora=//p')
+[ -n "$ora" ] || exit 0                      # NetDaC spento o con il vecchio startup.sh
+n=$(date -d "$ora" +%s 2>/dev/null) || exit 0
+d=$(( n - $(date +%s) ))
+[ ${d#-} -gt 86400 ] || exit 0
+date -s "$ora" >/dev/null && hwclock --systohc &&
+    logger -t ora_da_netdac "orologio corretto di ${d} s prendendo l'ora da NetDaC ($ora)"

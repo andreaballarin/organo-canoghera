@@ -1,0 +1,4 @@
+# Orologio del PC organo dall'ora di NetDaC, finché la batteria CMOS è scarica (vedi /usr/local/sbin/ora_da_netdac)
+SHELL=/bin/sh
+@reboot      root  sleep 60; /usr/local/sbin/ora_da_netdac
+*/10 * * * * root  /usr/local/sbin/ora_da_netdac
