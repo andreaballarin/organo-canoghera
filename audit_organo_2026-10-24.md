@@ -263,12 +263,14 @@ In un comando di verifica dei WAV ho lasciato per errore una redirezione `> /tmp
 
 Legenda: **[V]** verificato sul PC organo (con il comando indicato) · **[D]** dedotto, non verificato · **[M]** da verificare sul master, a cui l'audit non ha avuto accesso.
 
+> **Aggiornamento (2026-11-24):** il master è stato trovato. È **NetDaC v0.1**, all'IP **10.0.0.100**. I punti [M] di questa sezione hanno ora una risposta nella §8.9; il testo sotto resta com'era il 24/10.
+
 ### 8.1 Schema
 
 ```
-      PC MASTER (IP ?)                                   PC ORGANO "studio" (in chiesa 10.0.0.101)
+      PC MASTER "NetDaC" (10.0.0.100)                    PC ORGANO "studio" (in chiesa 10.0.0.101)
  ┌────────────────────────────┐   UDP, rete locale  ┌──────────────────────────────────────────┐
- │ JACK + jack_netsource [D]  │ ── pacchetti di ──▶ │ jackd -R -S -d netone        [V]         │
+ │ JACK + jack_netsource [V]  │ ── pacchetti di ──▶ │ jackd -R -S -d netone        [V]         │
  │ (manda i pacchetti a       │    sincronia +      │   in ascolto su UDP 3000     [V]         │
  │  10.0.0.101:3000)          │    audio/MIDI       │   autoconf: prende rate, periodo e       │
  │                            │ ◀── audio di ────── │   canali dal master          [V]         │
@@ -338,3 +340,25 @@ Legenda: **[V]** verificato sul PC organo (con il comando indicato) · **[D]** d
 5. Dove sono collegate fisicamente le tastiere MIDI.
 6. Collegamento tra i due PC: cavo diretto, switch o Wi-Fi.
 7. Cosa succede se si riavvia il master a organo acceso (prova da fare).
+
+### 8.9 Il master: NetDaC v0.1 (letto il 2026-11-24)
+
+La chiavetta di avvio del master è stata collegata al PC organo e letta **in sola lettura**. NetDaC era spento: tutto quello che segue viene dai file, non dal sistema in esecuzione. Dettagli, file e checksum sono in [config/netdac/](config/netdac/README.md).
+
+- **Sistema.** Buildroot 2016.08, kernel `4.6.7-rt11` (real-time), compilato il 04/09/2016 da `studio@cauldronmidi`. Gira interamente in RAM: GRUB legacy carica il kernel `netdac-pc` e il root filesystem `rootfs-pc.cpio`. La chiavetta viene solo letta, all'avvio [V].
+- **Avvio.** `rcS` monta in sola lettura la partizione FAT con UUID `1010-1010`, copia `startup.sh` in RAM e lo esegue. Se non trova la partizione riprova all'infinito [V].
+- **Risposte alla §8.8:**
+
+| # | Domanda | Risposta |
+|---|---|---|
+| 1 | IP del master | **10.0.0.100**, statico, impostato da `startup.sh` con `ifconfig` [V] |
+| 2 | Cosa avvia il collegamento | `jack_netsource -H 10.0.0.101 -i 8 -o 0 -I 0 -O 0 -n 2 -N net`, all'accensione, da `startup.sh` [V] |
+| 3 | Scheda audio | `jackd -R -d alsa -r 48000 -p 256` sulla scheda ALSA predefinita. **Modello non verificato**: si vede solo con NetDaC acceso. Gli script alternativi `startup_stx2.sh` e `startup_soar*.sh` fanno pensare a schede diverse provate nel 2016 [D] |
+| 4 | Canali e latenza | **8 canali audio** dal PC organo al master, nessuno in senso opposto, niente MIDI. Latenza di rete 2 periodi × 256 / 48 kHz ≈ **10,7 ms** [V, dai parametri] |
+| 5 | Tastiere MIDI | Non passano dalla rete (`-I 0 -O 0`): sono collegate al PC organo [V] |
+| 6 | Collegamento fisico | Cavo, interfaccia `eth0`. Il Wi-Fi c'è (`connman`, firmware `iwlwifi`) ma `startup.sh` non lo usa [V] |
+| 7 | Riavvio del master a organo acceso | Da provare |
+
+- **Dalle uscite di GrandOrgue alle casse.** GrandOrgue usa 4 canali (§8.4). Con lo `startup.sh` attuale (18/01/2018) i canali 1–6 finiscono **tutti sulle uscite 3 e 4** della scheda, e i canali 7–8 sulle uscite 1 e 2. Nella versione precedente (backup `startup.sh.20180118`) i canali 1–8 andavano a 8 uscite distinte (3, 4, 5, 6, 7, 8, 1, 2). Oggi quindi l'organo esce **in stereo** sulle uscite 3/4 [V]. Il motivo del cambio non è noto [M].
+- **Servizi.** SSH (dropbear 2016.74, solo `root`, password sconosciuta), FTP anonimo (vsftpd) e un piccolo server web (thttpd). Il server web pubblica `/var/www/data`, dove `startup.sh` scrive i log di jackd e netsource: con NetDaC acceso si leggono su `http://10.0.0.100/jackd.txt` e `http://10.0.0.100/net.txt` [V, dalla configurazione; non provato].
+- **⚠ La chiavetta si sta degradando.** È un modello senza marca (USB `abcd:1234`, "UDisk", 8 GB). Letta 7 volte di fila, restituisce byte diversi in 25 blocchi da 1 MB su 128. I byte instabili sono 16.872, e 5.025 sono incerti anche a maggioranza. Il kernel, GRUB e gli script sono stabili. Dentro `rootfs-pc.cpio` cambiano 10 file, tra cui `libc-2.23.so` (6 letture su 7 coincidono) [V]. Siccome NetDaC carica il cpio a ogni avvio, **un avvio può partire con una libc corrotta**. È un possibile guasto casuale del sistema. L'immagine ricostruita e le letture grezze sono descritte in [config/netdac/](config/netdac/README.md).

@@ -1,0 +1,16 @@
+#
+# Sample boot menu configuration file
+#
+
+# Boot automatically after 30 secs.
+timeout 3
+
+# By default, boot the first entry.
+default 0
+
+# For booting Benchmark MIDI v0.1
+title  NetDAC v0.1
+root   (hd0,0)
+kernel /netdac-pc net.ifnames=0
+initrd /rootfs-pc.cpio
+

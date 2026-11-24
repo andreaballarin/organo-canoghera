@@ -1,0 +1,50 @@
+#!/bin/sh
+
+
+# Start all init scripts in /etc/init.d
+# executing them in numerical order.
+#
+for i in /etc/init.d/S??* ;do
+
+     # Ignore dangling symlinks (if any).
+     [ ! -f "$i" ] && continue
+
+     case "$i" in
+	*.sh)
+	    # Source shell script for speed.
+	    (
+		trap - INT QUIT TSTP
+		set start
+		. $i
+	    )
+	    ;;
+	*)
+	    # No sh extension, so fork subprocess.
+	    $i start
+	    ;;
+    esac
+done
+
+
+while [ ! -r /mnt/startup.sh ]
+do
+
+echo "Mount FAT partition 1010-1010 uuid, read-only"
+mount --ro /dev/disk/by-uuid/1010-1010 /mnt
+
+sleep 1
+
+#echo "Exec custom external script"
+#/mnt/startup.sh
+
+done
+
+
+cp /mnt/startup.sh /
+chmod +x /startup.sh
+
+umount /mnt
+
+echo "Exec custom sxternal script"
+/startup.sh
+

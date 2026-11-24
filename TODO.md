@@ -5,7 +5,15 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 ## Subito
 
 - [ ] Chiudere la prova del 24/10 sul PC organo (slave NetJack2, istanza GrandOrgue "prova" a 1024, sorveglianza in `/tmp`) e riavviare: il PC torna al funzionamento normale con netone.
-- [ ] **Prima di riportare il PC in chiesa:** rimettere l'IP statico 10.0.0.101 su "Wired connection 1" (ora è DHCP).
+- [x] **Prima di riportare il PC in chiesa:** rimettere l'IP statico 10.0.0.101 su "Wired connection 1" (verificato il 24/11: `manual`, 10.0.0.101/24).
+
+## NetDaC (master, 10.0.0.100) — vedi `config/netdac/README.md`
+
+- [ ] **Urgente.** La chiavetta di NetDaC si sta degradando (letture instabili, anche in `libc`). Scrivere `netdac-ricostruita-2026-11-24.img` su una chiavetta nuova di marca, provarla su NetDaC e tenere la vecchia come riserva.
+- [ ] Accesso SSH a NetDaC con chiave (dropbear, root) per la dashboard e la manutenzione.
+- [ ] `startup.sh` di NetDaC più robusto e riquadro di stato sullo schermo (HDMI) a fine avvio.
+- [ ] Con NetDaC acceso: modello della scheda audio (`aplay -l`), log su `http://10.0.0.100/jackd.txt`.
+- [ ] Chiedere perché nel 2018 i canali 1–6 sono stati portati tutti sulle uscite 3/4 (oggi l'organo esce in stereo).
 
 ## Nuovi progetti
 
@@ -21,7 +29,7 @@ Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `
 - [ ] Avvio completo con netone: il log deve dire "master collegato" e "avvio GrandOrgue".
 - [ ] Riavvio del master a organo acceso: le porte si ricreano? Il ricollegamento automatico funziona?
 - [ ] Cuffie: latenza con blocchi da 256 campioni, muto automatico dell'impianto.
-- [ ] Raccogliere le informazioni sul master (audit §8.8): IP, comando netsource e parametri, canali, latenza, scheda audio, cavo o Wi-Fi.
+- [x] Raccogliere le informazioni sul master (audit §8.8): risposte in audit §8.9, dalla chiavetta (24/11). Manca il modello della scheda audio.
 - [ ] Alla console: placchette e pistoni presenti, uso dei tasti acuti, ascolto delle divisioni (audit registri §8).
 
 ## Sistema
