@@ -1,3 +1,5 @@
+> Documento storico, fermo al 2026-11-24: può essere superato. Per lo stato attuale vedi [README](README.md) e [docs/](docs/).
+
 # Piano — "Registra e ascolta": registrazioni MIDI dell'organista e riproduzione
 
 Autore: **Andrea Ballarin**

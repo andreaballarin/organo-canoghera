@@ -1,3 +1,5 @@
+> Documento storico, fermo al 2026-11-24: può essere superato. Per lo stato attuale vedi [README](README.md) e [docs/](docs/).
+
 # Da fare — organo GrandOrgue Ca' Noghera
 
 Aggiornato al 2026-10-24. Dettagli in `audit_organo_2026-10-24.md` (sistema) e `audit_registri_2026-10-24.md` (registri e suoni).

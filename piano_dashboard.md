@@ -1,3 +1,5 @@
+> Documento storico, fermo al 2026-11-24: può essere superato. Per lo stato attuale vedi [README](README.md) e [docs/](docs/).
+
 # Piano — Console di controllo per l'organista
 
 Stato: **piano approvato** (2026-10-24, vedi §10). **Fase 1a fatta** (24/10). **Fase 1 in gran parte fatta** (24/11, vedi §8): pannello di stato in `organo/splash.py`, provato a casa con NetDaC vero.

@@ -1,3 +1,5 @@
+> Documento storico, fermo al 2026-10-24: può essere superato. Per lo stato attuale vedi [README](README.md) e [docs/](docs/).
+
 # Audit registri e suoni — organo GrandOrgue di Santa Caterina, Ca' Noghera
 
 - **Data:** 2026-10-24

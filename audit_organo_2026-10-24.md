@@ -1,3 +1,5 @@
+> Documento storico, fermo al 2026-11-24: può essere superato. Per lo stato attuale vedi [README](README.md) e [docs/](docs/).
+
 # Audit PC organo GrandOrgue — Santa Caterina, Ca' Noghera
 
 - **Data audit:** 2026-10-24, 13:00–13:08 (ora del PC organo, CEST)
