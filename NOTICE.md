@@ -2,7 +2,7 @@
 
 Questo repository raccoglie la configurazione e il software di un solo impianto. Non tutto ciò che contiene è stato scritto dall'autore. Qui sotto c'è lo stato di ogni parte. Quando l'origine non è nota, è scritto "da confermare" o "non verificata": non vuol dire che il file sia libero.
 
-La licenza del repository (vedi il [README](README.md)) vale solo per ciò che ha scritto l'autore. Non vale per le parti elencate qui sotto come "di terzi" o "da confermare".
+Le licenze del repository (codice GPL-3.0 in [LICENSE](LICENSE), testi CC BY-SA 4.0 in [LICENSE-TESTI](LICENSE-TESTI); l'elenco dei file è nel [README](README.md)) valgono solo per ciò che ha scritto l'autore. Non valgono per le parti elencate qui sotto come "di terzi" o "da confermare".
 
 ## File dell'organo (`.organ` e `.cmb`)
 

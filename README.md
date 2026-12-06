@@ -36,7 +36,9 @@ A un tecnico che ha un impianto simile (GrandOrgue, JACK, un master audio in ret
 
 ## Licenza
 
-Da definire: finché non sarà scelta una licenza, nessun permesso di riuso è concesso. Non vale per i contenuti di terzi in [NOTICE.md](NOTICE.md).
+- **Codice**: [GPL-3.0](LICENSE). Vale per i file che portano l'intestazione "Autore: Andrea Ballarin" (programmi in `config/home/grandorgue/organo/`, `strumenti/`, `dashboard/prototipi/`, `config/netdac/proposta/startup.sh`, `config/usr/local/sbin/ora_da_netdac`).
+- **Testi** (questo README, `docs/`, `NOTICE.md`, audit, piani, `TODO.md`): [CC BY-SA 4.0](LICENSE-TESTI).
+- **Il resto non è coperto**: i file di terzi o di autore da confermare, i `.organ` e `.cmb`, i file di sistema. Vedi [NOTICE.md](NOTICE.md).
 
 ## Contributi
 
